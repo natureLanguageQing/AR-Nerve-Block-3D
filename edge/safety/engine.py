@@ -54,12 +54,33 @@ class NerveBlockSafetyEngine:
         self.doppler_log_odds = np.full(self.grid_shape, -1.5, dtype=np.float32)
         self.doppler_hits = np.zeros(self.grid_shape, dtype=np.uint16)
         self.ai_nerve_acc = np.zeros(self.grid_shape, dtype=np.float32)
+        self.confirmed_vessel_mask = np.zeros(self.grid_shape, dtype=bool)
         self.conflict_mask = np.zeros(self.grid_shape, dtype=bool)
+        self._vetoed_voxels = 0
+        self._conflict_voxels = 0
+        self._conflict_center: list[float] | None = None
+        self._topo_pierced: bool = False
+        self._topo_pierce_pt: list[float] | None = None
         self.reconstructed_slices = 0
 
     def set_scenario(self, scenario: str) -> dict[str, Any]:
         self.simulator.set_scenario(scenario)
         self.reset_reconstruction()
+        # Precompute topological centerline intrusion for current reconstructed primitives
+        nerves = [p for p in self.simulator.primitives if p.kind == "nerve"]
+        vessels = [p for p in self.simulator.primitives if p.kind in ("artery", "vein", "aberrant_artery")]
+        for v in vessels:
+            for pt in v.points:
+                for n in nerves:
+                    d_n, _ = dist_point_to_polyline(pt, n.points)
+                    if d_n < (n.radius_mm + v.radius_mm * 0.6):
+                        self._topo_pierced = True
+                        self._topo_pierce_pt = np.round(pt, 2).tolist()
+                        break
+                if self._topo_pierced:
+                    break
+            if self._topo_pierced:
+                break
         # Pre-seed 5 central sweep passes so the 3D volume immediately reflects initial scan
         now = time.perf_counter()
         for z in (-8.0, -4.0, 0.0, 4.0, 8.0):
@@ -131,14 +152,31 @@ class NerveBlockSafetyEngine:
             )
             self.doppler_hits[ix, iy, iz] += hit.astype(np.uint16)
 
-        # Hard Veto conflict check
+        # Hard Veto conflict check (only update touched voxels — O(slice) instead of O(volume))
         veto_logit = math.log(
             self.prior["safety_thresholds"]["doppler_veto_prob"]
             / (1.0 - self.prior["safety_thresholds"]["doppler_veto_prob"])
         )
         min_hits = int(self.prior["safety_thresholds"]["doppler_min_hits"])
-        confirmed_vessel = (self.doppler_log_odds >= veto_logit) & (self.doppler_hits >= min_hits)
-        self.conflict_mask = confirmed_vessel & (self.ai_nerve_acc >= 0.45)
+        touched_confirmed = (self.doppler_log_odds[ix, iy, iz] >= veto_logit) & (
+            self.doppler_hits[ix, iy, iz] >= min_hits
+        )
+        old_conf = self.confirmed_vessel_mask[ix, iy, iz]
+        old_conflict = self.conflict_mask[ix, iy, iz]
+        new_conflict = touched_confirmed & (self.ai_nerve_acc[ix, iy, iz] >= 0.45)
+
+        if np.any(old_conf != touched_confirmed) or np.any(old_conflict != new_conflict):
+            self.confirmed_vessel_mask[ix, iy, iz] = touched_confirmed
+            self.conflict_mask[ix, iy, iz] = new_conflict
+            self._vetoed_voxels = int(np.count_nonzero(self.confirmed_vessel_mask))
+            self._conflict_voxels = int(np.count_nonzero(self.conflict_mask))
+            if self._conflict_voxels > 0:
+                coords = np.argwhere(self.conflict_mask)
+                self._conflict_center = np.round(
+                    self.roi_min + (coords.mean(axis=0) + 0.5) * self.voxel_mm, 2
+                ).tolist()
+            else:
+                self._conflict_center = None
 
         self.reconstructed_slices += 1
         return sl
@@ -211,35 +249,18 @@ class NerveBlockSafetyEngine:
 
     def _evaluate_ood(self) -> dict[str, Any]:
         triggers: list[str] = []
-        conflict_voxels = int(np.sum(self.conflict_mask))
-        conflict_center = None
-        if conflict_voxels > 0:
-            coords = np.argwhere(self.conflict_mask)
-            mean_idx = coords.mean(axis=0)
-            conflict_center = np.round(self.roi_min + (mean_idx + 0.5) * self.voxel_mm, 2).tolist()
+        conflict_voxels = self._conflict_voxels
+        conflict_center = self._conflict_center
 
         # 1. Cross-modal physical conflict & 2. Topological piercing
         if self.hard_veto_enabled:
             if conflict_voxels >= int(self.prior["safety_thresholds"]["conflict_volume_mm3"]):
                 triggers.append("CONFLICT_VESSEL_IN_NERVE")
 
-            # Check vessel centerline intrusion against nerve envelope
-            nerves = [p for p in self.simulator.primitives if p.kind == "nerve"]
-            vessels = [p for p in self.simulator.primitives if p.kind in ("artery", "vein", "aberrant_artery")]
-            pierced = False
-            for v in vessels:
-                for pt in v.points:
-                    for n in nerves:
-                        d_n, _ = dist_point_to_polyline(pt, n.points)
-                        if d_n < (n.radius_mm + v.radius_mm * 0.6):
-                            pierced = True
-                            if conflict_center is None:
-                                conflict_center = np.round(pt, 2).tolist()
-                            break
-                    if pierced:
-                        break
-            if pierced:
+            if self._topo_pierced:
                 triggers.append("TOPO_VESSEL_PIERCING")
+                if conflict_center is None:
+                    conflict_center = self._topo_pierce_pt
 
         # 3. Structural / Positional OOD (Mahalanobis^2 distance vs APG prior)
         carotid = next(p for p in self.simulator.primitives if p.id == "carotid_artery")
@@ -318,16 +339,7 @@ class NerveBlockSafetyEngine:
         needle_state = self._compute_needle_state()
         ood_state = self._evaluate_ood()
 
-        veto_logit = math.log(
-            self.prior["safety_thresholds"]["doppler_veto_prob"]
-            / (1.0 - self.prior["safety_thresholds"]["doppler_veto_prob"])
-        )
-        vetoed_voxels = int(
-            np.sum(
-                (self.doppler_log_odds >= veto_logit)
-                & (self.doppler_hits >= int(self.prior["safety_thresholds"]["doppler_min_hits"]))
-            )
-        )
+        vetoed_voxels = self._vetoed_voxels
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
         packet = {
