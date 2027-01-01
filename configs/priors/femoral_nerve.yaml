@@ -1,7 +1,7 @@
-# Anatomical Prior Graph (APG) - Femoral Nerve Block (NAVEL layout)
-# 股神经阻滞标准解剖先验配置（由内向外: Vein -> Artery -> Nerve，位于髂筋膜下）
-region: femoral_nerve_block
-display_name: 股神经阻滞 (Femoral Nerve Block - NAVEL)
+# Anatomical Prior Graph (APG) - Femoral Nerve
+# 股神经阻滞（重点防范股动脉与股静脉误扎，注意“VAN”由内向外解剖口诀）
+region: femoral_nerve
+display_name: 股神经阻滞 (Femoral Nerve)
 roi_bounds_mm:
   x: [-35.0, 35.0]
   y: [-40.0, 0.0]
@@ -10,25 +10,25 @@ roi_bounds_mm:
 nodes:
   femoral_nerve:
     label_id: 1
-    expected_components: [1, 1]
-    min_volume_mm3: 45.0
-    nominal_centroid_mm: [10.0, -14.5, 0.0]
+    expected_components: [1, 2]
+    min_volume_mm3: 25.0
+    nominal_centroid_mm: [11.0, -15.0, 0.0]
   femoral_artery:
     label_id: 2
     expected_components: [1, 1]
-    nominal_centroid_mm: [-6.0, -15.5, 0.0]
+    nominal_centroid_mm: [-2.0, -16.0, 0.0]
   femoral_vein:
     label_id: 3
     expected_components: [1, 1]
-    nominal_centroid_mm: [-17.5, -16.5, 0.0]
+    nominal_centroid_mm: [-12.0, -16.5, 0.0]
 
 constraints:
   no_intersection:
     - [femoral_nerve, VESSEL_NO_GO]
   relative_position:
-    # 常规解剖下股神经位于股动脉外侧 (+X) 约 16mm
-    nerve_to_artery_mean_mm: [16.0, 1.0, 0.0]
-    nerve_to_artery_std_mm: [3.5, 2.5, 6.0]
+    # 股神经位于股动脉外侧（髂筋膜下）
+    nerve_to_artery_mean_mm: [13.0, 1.0, 0.0]
+    nerve_to_artery_std_mm: [3.8, 2.6, 6.0]
     mahalanobis_sq_threshold: 11.34
 
 safety_thresholds:

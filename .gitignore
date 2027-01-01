@@ -1,10 +1,9 @@
 # Python
 __pycache__/
 *.py[cod]
-*.egg-info/
+.pytest_cache/
 .venv/
 venv/
-.pytest_cache/
 
 # Node / WebXR
 webxr/node_modules/

@@ -1,30 +1,33 @@
-# 参与共建指南 (Contributing to AR-Nerve-Block-3D)
+# 参与共建指南（Contributing Guide）
 
-欢迎医学影像、计算机视觉、WebXR 开发者、硬件极客以及临床麻醉医生共同参与 `AR-Nerve-Block-3D` 的开源共建！
+欢迎医学影像、计算机视觉、WebXR 开发者与临床麻醉医生加入 **AR-Nerve-Block-3D** 开源共建！
 
-## 欢迎贡献的四个方向
+## 1. 新手友好任务（Good First Issues）
 
-1. **临床麻醉医生**：
-   - 在 `configs/priors/` 中补充更多阻滞部位（如锁骨上、腋路、股神经、收肌管、坐骨神经）的解剖先验配置与罕见变异案例描述；
-   - 评审 AR HUD 交互与防误扎告警阈值，确保临床视角下的非遮挡与低认知负荷。
-2. **医学影像与 CV 算法开发者**：
-   - 接入轻量实时 B-mode 神经/血管分割权重（ONNX / TensorRT）与不确定性估计头；
-   - 优化 2D-to-3D 增量重建（体素插值、Marching Cubes 网格平滑）与细针弯曲图像追踪。
-3. **WebGL / WebXR 前端开发者**：
-   - 优化皮肤 Cutaway 深度遮罩与多副 AR 眼镜（Quest 3 / Magic Leap 2 / XREAL 等）WebXR Spatial Anchor 同步体验；
-   - 探索 WebRTC DataChannel 低延迟二进制定点网格传输。
-4. **硬件与体模开发者**：
-   - 贡献开源 3D 打印 STL（N-wire 标定水槽、超声探头/穿刺针刚体 AprilTag 夹具、床旁 `WorldAnchor`）；
-   - 编写低成本琼脂/硅胶搏动管体模制作与 TRE 实测报告。
+1. **新增阻滞部位解剖先验图**：参考 `configs/priors/interscalene_brachial_plexus.yaml`，新增：
+   - `supraclavicular_brachial_plexus.yaml`（锁骨上臂丛）
+   - `femoral_nerve.yaml`（股神经）
+   - `adductor_canal.yaml`（收肌管）
+2. **新增硬件适配器**：在 `edge/adapters/` 下实现 USB/HDMI 超声采集卡或 AprilTag/IMU 追踪器适配，遵循统一时间戳输出契约。
+3. **补齐 M1 标定工具**：在 `edge/calibration/` 下实现 N-Wire 空间标定、Pivot 针尖标定与互相关时间同步脚本。
+4. **WebXR 体验优化**：增强皮肤 Cutaway 深度遮罩、标尺刻度与多语言提示。
 
-## 提交 PR 前本地检查
+## 2. 本地验证要求（提交 PR 前必跑）
 
+### Python 边缘引擎测试
 ```bash
-# 1. 运行 Python 边缘引擎与标定单元测试
-cd edge && python3 -m unittest discover -s tests -v
-
-# 2. 运行 WebXR 前端 TypeScript 严格检查与构建
-cd ../webxr && npm ci && npm run build
+cd edge
+python3 -m unittest discover -s tests -v
 ```
 
-> **安全红线**：本项目严禁上传任何包含患者个人隐私信息（PHI / 未去标识化 DICOM）的影像数据。
+### WebXR 前端编译与构建
+```bash
+cd webxr
+npm ci && npm run build
+```
+
+## 3. 安全与合规要求
+
+- 所有数据与示例体模必须经过 **去标识化**，严禁提交包含患者隐私的影像。
+- 所有新增功能不得绕过或弱化 `Hard Veto` 安全降级状态机。
+- 提交代码即表示同意以 **Apache-2.0** 协议授权开源，并遵守“仅用于科研教学与体模仿真验证”的免责声明。
