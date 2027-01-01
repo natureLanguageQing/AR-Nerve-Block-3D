@@ -164,32 +164,38 @@ html, body {
 
 .panel {
   position: fixed;
-  top: 76px;
-  bottom: 64px;
-  width: 300px;
+  top: 72px;
+  bottom: 58px;
+  width: 304px;
   z-index: 10;
-  padding: 14px;
+  padding: 12px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .left-panel { left: 12px; }
 .right-panel { right: 12px; width: 320px; }
 
 .panel h2 {
-  font-size: 12px;
+  font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--accent);
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .seg-group {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 6px;
+  gap: 4px;
+}
+
+.seg-btn {
+  padding: 5px 8px;
+  font-size: 11.5px;
+  text-align: left;
 }
 
 .toggle-row {
