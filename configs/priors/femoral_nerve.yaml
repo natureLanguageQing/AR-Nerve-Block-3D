@@ -1,6 +1,6 @@
 # Anatomical Prior Graph (APG) - Femoral Nerve
 # 股神经阻滞（重点防范股动脉与股静脉误扎，注意“VAN”由内向外解剖口诀）
-region: femoral_nerve
+region: femoral_nerve_block
 display_name: 股神经阻滞 (Femoral Nerve)
 roi_bounds_mm:
   x: [-35.0, 35.0]
