@@ -169,12 +169,15 @@ targetRing.position.set(0, -16, 0);
 worldRoot.add(targetRing);
 
 // --- Live 2D Ultrasound Oblique Slice in 3D ---
-const SLICE_W = 96;
-const SLICE_H = 64;
-const sliceData = new Uint8Array(SLICE_W * SLICE_H * 4);
-const sliceTex = new THREE.DataTexture(sliceData, SLICE_W, SLICE_H, THREE.RGBAFormat);
-sliceTex.flipY = true;
+// Use dynamic CanvasTexture so both 96x64 simulator, 160x120 real .igs.mha, and local PNG/MP4 videos render crisply!
+const usCanvas = document.getElementById("us-canvas") as HTMLCanvasElement;
+const usCtx = usCanvas.getContext("2d")!;
+const sliceTex = new THREE.CanvasTexture(usCanvas);
+sliceTex.colorSpace = THREE.SRGBColorSpace;
 sliceTex.needsUpdate = true;
+
+const offscreen = document.createElement("canvas");
+const offCtx = offscreen.getContext("2d")!;
 
 const sliceGroup = new THREE.Group();
 const slicePlane = new THREE.Mesh(
@@ -182,7 +185,7 @@ const slicePlane = new THREE.Mesh(
   new THREE.MeshBasicMaterial({
     map: sliceTex,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.85,
     side: THREE.DoubleSide,
     depthWrite: false,
   })
@@ -267,26 +270,61 @@ function rebuildAnatomy(geom: SceneGeometry): void {
   targetRing.position.set(...geom.target_mm);
 }
 
-// --- 2D Clinical Ultrasound Canvas ---
-const usCanvas = document.getElementById("us-canvas") as HTMLCanvasElement;
-const usCtx = usCanvas.getContext("2d")!;
-const offscreen = document.createElement("canvas");
-offscreen.width = SLICE_W;
-offscreen.height = SLICE_H;
-const offCtx = offscreen.getContext("2d")!;
-const offImgData = offCtx.createImageData(SLICE_W, SLICE_H);
+// --- Local Real Ultrasound Image / Video Import State (Direction 2) ---
+let localMediaMode: "none" | "image" | "video" = "none";
+let localImgEl: HTMLImageElement | null = null;
+let localVideoEl: HTMLVideoElement | null = null;
+const localUsHint = document.getElementById("local-us-hint")!;
+const btnClearLocal = document.getElementById("btn-clear-local") as HTMLButtonElement;
+
+function renderLocalMediaWithDoppler(): void {
+  const src = localMediaMode === "video" ? localVideoEl : localImgEl;
+  if (!src) return;
+  if (localMediaMode === "video" && localVideoEl && localVideoEl.readyState < 2) return;
+
+  usCtx.drawImage(src, 0, 0, usCanvas.width, usCanvas.height);
+  // Real-time browser-side HSV Color Doppler detection overlay
+  const imgData = usCtx.getImageData(0, 0, usCanvas.width, usCanvas.height);
+  const d = imgData.data;
+  let artPx = 0;
+  let veinPx = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const cmax = Math.max(r, g, b);
+    const cmin = Math.min(r, g, b);
+    const sat = cmax > 0 ? ((cmax - cmin) / cmax) * 255 : 0;
+    if (sat >= 90 && cmax >= 70) {
+      if (r >= b) {
+        artPx++;
+      } else {
+        veinPx++;
+      }
+    }
+  }
+  const totalPx = usCanvas.width * usCanvas.height;
+  const dopPct = (((artPx + veinPx) / totalPx) * 100).toFixed(1);
+  localUsHint.textContent = `已加载本地真实超声 · 实时 HSV 检出彩色多普勒血流占比 ${dopPct}% (动脉 ${artPx}px / 静脉 ${veinPx}px)`;
+  sliceTex.needsUpdate = true;
+}
 
 function updateSliceVisuals(sl: SlicePayload): void {
+  if (localMediaMode !== "none") {
+    renderLocalMediaWithDoppler();
+    return;
+  }
+  if (offscreen.width !== sl.width || offscreen.height !== sl.height) {
+    offscreen.width = sl.width;
+    offscreen.height = sl.height;
+  }
+  const imgData = offCtx.createImageData(sl.width, sl.height);
   const bin = atob(sl.rgba_b64);
   for (let i = 0; i < bin.length; i++) {
-    const v = bin.charCodeAt(i);
-    sliceData[i] = v;
-    offImgData.data[i] = v;
+    imgData.data[i] = bin.charCodeAt(i);
   }
-  sliceTex.needsUpdate = true;
-  offCtx.putImageData(offImgData, 0, 0);
+  offCtx.putImageData(imgData, 0, 0);
   usCtx.clearRect(0, 0, usCanvas.width, usCanvas.height);
   usCtx.drawImage(offscreen, 0, 0, usCanvas.width, usCanvas.height);
+  sliceTex.needsUpdate = true;
 }
 
 // --- UI DOM Handles ---
@@ -450,13 +488,72 @@ function connectWS(): void {
 connectWS();
 
 // --- Interactive Controls ---
-document.querySelectorAll<HTMLButtonElement>(".seg-btn").forEach((btn) => {
+document.querySelectorAll<HTMLButtonElement>(".seg-btn[data-scenario]").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const scenario = btn.dataset.scenario as ScenarioId;
     sendCmd({ cmd: "set_scenario", scenario });
   });
+});
+
+// Real PlusLibData tracked .igs.mha playback triggers
+const btnMhaNwire = document.getElementById("btn-mha-nwire")!;
+const btnMhaFcal = document.getElementById("btn-mha-fcal")!;
+btnMhaNwire.addEventListener("click", () => {
+  document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+  btnMhaNwire.classList.add("active");
+  localMediaMode = "none";
+  btnClearLocal.style.display = "none";
+  sendCmd({ cmd: "set_source", source: "real_mha_nwire" });
+});
+btnMhaFcal.addEventListener("click", () => {
+  document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+  btnMhaFcal.classList.add("active");
+  localMediaMode = "none";
+  btnClearLocal.style.display = "none";
+  sendCmd({ cmd: "set_source", source: "real_mha_fcal" });
+});
+
+// Local real ultrasound PNG/JPG/MP4 upload handler
+const inpLocalUs = document.getElementById("inp-local-us") as HTMLInputElement;
+inpLocalUs.addEventListener("change", () => {
+  const file = inpLocalUs.files?.[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  if (file.type.startsWith("video/")) {
+    const vid = document.createElement("video");
+    vid.src = url;
+    vid.loop = true;
+    vid.muted = true;
+    vid.playsInline = true;
+    void vid.play();
+    localVideoEl = vid;
+    localImgEl = null;
+    localMediaMode = "video";
+  } else {
+    const img = new Image();
+    img.onload = () => {
+      localImgEl = img;
+      localVideoEl = null;
+      localMediaMode = "image";
+      renderLocalMediaWithDoppler();
+    };
+    img.src = url;
+  }
+  btnClearLocal.style.display = "inline-block";
+});
+
+btnClearLocal.addEventListener("click", () => {
+  localMediaMode = "none";
+  if (localVideoEl) {
+    localVideoEl.pause();
+    localVideoEl = null;
+  }
+  localImgEl = null;
+  inpLocalUs.value = "";
+  btnClearLocal.style.display = "none";
+  localUsHint.textContent = "支持任意真实临床 PNG/JPG/MP4，浏览器端实时剥离 HSV 彩色多普勒并投影至 3D 切面。";
 });
 
 const chkHardVeto = document.getElementById("chk-hard-veto") as HTMLInputElement;

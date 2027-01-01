@@ -15,12 +15,14 @@ import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from adapters.mha_replay import RealMhaReplayAdapter
 from safety.engine import NerveBlockSafetyEngine
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 PRIOR_PATH = ROOT_DIR / "configs" / "priors" / "interscalene_brachial_plexus.yaml"
+REAL_SAMPLES_DIR = ROOT_DIR / "data" / "real_samples"
 
-app = FastAPI(title="AR-Nerve-Block-3D Edge Server", version="0.1.0")
+app = FastAPI(title="AR-Nerve-Block-3D Edge Server", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -31,6 +33,23 @@ app.add_middleware(
 
 engine = NerveBlockSafetyEngine(PRIOR_PATH)
 engine.set_scenario("normal")
+
+# Lazy-loaded real tracked .igs.mha adapters
+_mha_adapters: dict[str, RealMhaReplayAdapter] = {}
+_mha_files = {
+    "real_mha_nwire": REAL_SAMPLES_DIR / "NwirePhantomFreehand.igs.mha",
+    "real_mha_fcal": REAL_SAMPLES_DIR / "fCal_Test_Validation_3NWires.igs.mha",
+}
+active_source: str = "simulator"
+
+
+def _get_mha_adapter(source_key: str) -> RealMhaReplayAdapter | None:
+    path = _mha_files.get(source_key)
+    if not path or not path.exists():
+        return None
+    if source_key not in _mha_adapters:
+        _mha_adapters[source_key] = RealMhaReplayAdapter(path)
+    return _mha_adapters[source_key]
 
 
 def _encode_slice_rgba(sl: dict[str, Any], hard_veto_enabled: bool) -> dict[str, Any]:
@@ -91,16 +110,45 @@ def get_scene() -> dict[str, Any]:
 
 @app.websocket("/ws")
 async def ws_endpoint(websocket: WebSocket) -> None:
+    global active_source
     await websocket.accept()
     # Send initial geometry immediately on connect
     await websocket.send_json({"type": "scene", "payload": engine.simulator.get_scene_geometry()})
 
     async def reader() -> None:
+        global active_source
         while True:
             raw = await websocket.receive_text()
             msg = json.loads(raw)
             cmd = msg.get("cmd")
-            if cmd == "set_scenario":
+            if cmd == "set_source":
+                src = str(msg.get("source", "simulator"))
+                if src == "simulator":
+                    active_source = "simulator"
+                    await websocket.send_json({"type": "scene", "payload": engine.simulator.get_scene_geometry()})
+                elif src in _mha_files:
+                    ad = _get_mha_adapter(src)
+                    if ad is not None:
+                        active_source = src
+                        # Send empty synthetic primitives so user inspects pure real tracked ultrasound + 3D echo cloud
+                        await websocket.send_json(
+                            {
+                                "type": "scene",
+                                "payload": {
+                                    "scenario": "normal",
+                                    "roi_mm": {"x": [-35.0, 35.0], "y": [-40.0, 0.0], "z": [-35.0, 35.0]},
+                                    "target_mm": [0.0, -16.0, 0.0],
+                                    "primitives": [],
+                                },
+                            }
+                        )
+                        await websocket.send_json({"type": "voxels", "payload": ad.reconstruct_echo_cloud()})
+            elif cmd == "toggle_mha_play":
+                ad = _get_mha_adapter(active_source)
+                if ad is not None:
+                    ad.playing = not ad.playing
+            elif cmd == "set_scenario":
+                active_source = "simulator"
                 geom = engine.set_scenario(msg["scenario"])
                 await websocket.send_json({"type": "scene", "payload": geom})
             elif cmd == "set_hard_veto":
@@ -122,6 +170,25 @@ async def ws_endpoint(websocket: WebSocket) -> None:
     async def writer() -> None:
         tick = 0
         while True:
+            if active_source != "simulator":
+                ad = _get_mha_adapter(active_source)
+                if ad is not None:
+                    fr = ad.get_frame()
+                    engine.set_probe(float(fr.probe_pos_mm[2]), float(fr.probe_tilt_deg))
+                    packet, _ = engine.step()
+                    packet["ood_state"]["mode"] = "NORMAL"
+                    packet["ood_state"]["message"] = (
+                        f"【真实 6DoF 追踪超声回放】{ad.path.name} · 帧 {fr.index + 1}/{len(ad.frames)} · "
+                        f"真实探头位姿 Z={fr.probe_pos_mm[2]:.1f}mm / Tilt={fr.probe_tilt_deg:.1f}°"
+                    )
+                    slice_img = ad.encode_frame_rgba(fr)
+                    await websocket.send_json({"type": "frame", "packet": packet, "slice": slice_img})
+                    if tick % 12 == 0:
+                        await websocket.send_json({"type": "voxels", "payload": ad.reconstruct_echo_cloud()})
+                    tick += 1
+                    await asyncio.sleep(0.065)  # ~15 Hz real clinical playback cadence
+                    continue
+
             packet, sl = engine.step()
             slice_img = _encode_slice_rgba(sl, engine.hard_veto_enabled)
             await websocket.send_json(

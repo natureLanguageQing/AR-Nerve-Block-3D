@@ -41,6 +41,22 @@
       </section>
 
       <section>
+        <h2>1B. 真实公开超声数据实测</h2>
+        <div class="seg-group">
+          <button class="seg-btn" id="btn-mha-nwire">🔬 真实追踪超声回放 (PlusLibData 97帧)</button>
+          <button class="seg-btn" id="btn-mha-fcal">🔬 真实 3-NWire 标定序列 (94帧)</button>
+        </div>
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <label class="btn-secondary" style="flex:1; text-align:center;">
+            📂 导入本地超声图/视频
+            <input type="file" id="inp-local-us" accept="image/*,video/*" style="display:none;" />
+          </label>
+          <button class="btn-secondary" id="btn-clear-local" style="display:none;">退出导入</button>
+        </div>
+        <p class="hint" id="local-us-hint">支持任意真实临床 PNG/JPG/MP4，浏览器端实时剥离 HSV 彩色多普勒并投影至 3D 切面。</p>
+      </section>
+
+      <section>
         <h2>2. 安全引擎模式对比</h2>
         <label class="toggle-row">
           <input type="checkbox" id="chk-hard-veto" checked />

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from adapters.mha_replay import RealMhaReplayAdapter
 from adapters.video_capture import extract_doppler_from_bgr
 from calibration.n_wire import compute_nwire_middle_point_3d, solve_nwire_spatial_calibration
 from calibration.pivot import solve_pivot_calibration
@@ -167,6 +168,23 @@ class TestCalibrationAndSafety(unittest.TestCase):
         pkt, _ = eng.step()
         self.assertEqual(eng.prior["region"], "supraclavicular_brachial_plexus")
         self.assertEqual(pkt["needle"]["safety_level"], "DANGER")
+
+    def test_real_pluslibdata_mha_replay(self) -> None:
+        mha_path = (
+            Path(__file__).resolve().parents[2]
+            / "data"
+            / "real_samples"
+            / "NwirePhantomFreehand.igs.mha"
+        )
+        if not mha_path.exists():
+            self.skipTest("Real PlusLibData sample not present")
+        ad = RealMhaReplayAdapter(mha_path)
+        self.assertEqual(len(ad.frames), 97)
+        fr = ad.get_frame(0)
+        self.assertEqual(fr.bmode_u8.shape, (120, 160))
+        self.assertGreater(int(fr.bmode_u8.max()), 150)
+        cloud = ad.reconstruct_echo_cloud()
+        self.assertGreater(len(cloud["vessel_mm"]), 100)
 
 
 if __name__ == "__main__":
