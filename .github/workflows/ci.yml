@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  edge-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Edge dependencies
+        run: pip install -r edge/requirements.txt
+      - name: Run Calibration & OOD Safety unit tests
+        working-directory: edge
+        run: python -m unittest discover -s tests -v
+
+  webxr-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: webxr/package-lock.json
+      - name: Install & Build WebXR frontend
+        working-directory: webxr
+        run: |
+          npm ci
+          npm run build

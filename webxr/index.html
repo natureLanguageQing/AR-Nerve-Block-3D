@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AR-Nerve-Block-3D | 3D 超声神经阻滞与拓扑防呆导航</title>
+  </head>
+  <body>
+    <div id="viewport"></div>
+
+    <!-- Top OOD / Safety Banner -->
+    <header id="top-bar" class="glass mode-normal">
+      <div class="brand">
+        <span class="dot" id="conn-dot"></span>
+        <div>
+          <h1>AR-Nerve-Block-3D</h1>
+          <p class="subtitle">肌间沟臂丛 3D 导航 · 多普勒物理硬约束 · 拓扑 OOD 防呆</p>
+        </div>
+      </div>
+      <div class="ood-banner" id="ood-banner">
+        <span class="badge" id="ood-badge">NORMAL</span>
+        <span id="ood-message">正在连接边缘计算引擎 ws://localhost:8765 ...</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-audio" class="btn-chip">🔇 空间预警音: 关</button>
+        <div id="xr-slot"></div>
+      </div>
+    </header>
+
+    <!-- Left Control Panel -->
+    <aside class="panel left-panel glass">
+      <section>
+        <h2>1. 临床解剖场景（OOD 压测）</h2>
+        <div class="seg-group">
+          <button class="seg-btn active" data-scenario="normal">常规肌间沟</button>
+          <button class="seg-btn" data-scenario="vessel_piercing">血管穿行神经干</button>
+          <button class="seg-btn" data-scenario="ectopic_nerve">神经异位漂浮</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>2. 安全引擎模式对比</h2>
+        <label class="toggle-row">
+          <input type="checkbox" id="chk-hard-veto" checked />
+          <span class="toggle-label">多普勒 Hard Veto + 拓扑 OOD 护航</span>
+        </label>
+        <p class="hint" id="veto-hint">开启：物理血流强制覆写 VESSEL_NO_GO，主动拦截 OOD 变异。</p>
+        <button id="btn-flash" class="btn-secondary full-width">⚡ 注入探头晃动闪烁伪影（测试运动门控）</button>
+      </section>
+
+      <section>
+        <h2>3. 徒手超声探头扫查</h2>
+        <div class="slider-row">
+          <div class="slider-head"><span>探头 Z 轴扫查</span><strong id="val-probe-z">0.0 mm</strong></div>
+          <input type="range" id="rng-probe-z" min="-22" max="22" step="0.5" value="0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>切面倾角 Tilt</span><strong id="val-probe-tilt">0.0°</strong></div>
+          <input type="range" id="rng-probe-tilt" min="-18" max="18" step="0.5" value="0" />
+        </div>
+      </section>
+
+      <section>
+        <h2>4. 穿刺针 3D 轨迹控制</h2>
+        <div class="slider-row">
+          <div class="slider-head"><span>进针深度</span><strong id="val-needle-ins">12.0 mm</strong></div>
+          <input type="range" id="rng-needle-ins" min="0" max="38" step="0.5" value="12" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>进针俯角</span><strong id="val-needle-ang">36.0°</strong></div>
+          <input type="range" id="rng-needle-ang" min="18" max="58" step="0.5" value="36" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>平面外偏航 Yaw</span><strong id="val-needle-yaw">0.0°</strong></div>
+          <input type="range" id="rng-needle-yaw" min="-28" max="28" step="0.5" value="0" />
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Telemetry + Live 2D Ultrasound Monitor -->
+    <aside class="panel right-panel glass">
+      <section>
+        <h2>毫米级防误扎遥测（3D SDF）</h2>
+        <div class="metric-grid">
+          <div class="metric-card" id="card-dcurr">
+            <span class="m-label">针尖距最近血管</span>
+            <strong class="m-val" id="val-dcurr">-- mm</strong>
+          </div>
+          <div class="metric-card" id="card-dpred">
+            <span class="m-label">前瞻 8mm 预测</span>
+            <strong class="m-val" id="val-dpred">-- mm</strong>
+          </div>
+          <div class="metric-card">
+            <span class="m-label">距 C6 靶点</span>
+            <strong class="m-val" id="val-target">-- mm</strong>
+          </div>
+          <div class="metric-card">
+            <span class="m-label">安全等级</span>
+            <strong class="m-val" id="val-safety">SAFE</strong>
+          </div>
+        </div>
+      </section>
+
+      <section id="us-monitor-sec">
+        <div class="us-header">
+          <h2>实时 2D B-mode + 彩色多普勒</h2>
+          <span class="chip-small" id="val-gated">稳定</span>
+        </div>
+        <canvas id="us-canvas" width="288" height="192"></canvas>
+        <div class="us-legend">
+          <span><i class="swatch sw-art"></i>动脉血流</span>
+          <span><i class="swatch sw-vein"></i>静脉血流</span>
+          <span><i class="swatch sw-nerve"></i>AI 神经</span>
+          <span><i class="swatch sw-conflict"></i>物理-AI冲突</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>拓扑 OOD 与系统指标</h2>
+        <div class="kv-list">
+          <div><span>马氏距离 D² (阈值 11.34)</span><strong id="val-maha">0.00</strong></div>
+          <div><span>AI 预测熵 H (阈值 0.42)</span><strong id="val-entropy">0.000</strong></div>
+          <div><span>Hard Veto 冲突体素</span><strong id="val-conflict">0</strong></div>
+          <div><span>边缘推理延迟 / TRE 预算</span><strong id="val-latency">-- ms / 1.4 mm</strong></div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Bottom Multi-Perspective Sync Bar -->
+    <footer id="bottom-bar" class="glass">
+      <div class="cam-group">
+        <span class="cam-label">6DoF 多医生视角同步：</span>
+        <button class="cam-btn active" data-cam="operator">主刀视角</button>
+        <button class="cam-btn" data-cam="assistant">对侧助手视角</button>
+        <button class="cam-btn" data-cam="inplane">超声切面平视</button>
+        <button class="cam-btn" data-cam="top">正交俯视</button>
+      </div>
+      <div class="disclaimer">
+        仅用于科研与体模仿真验证（Research &amp; Simulation Only），非临床医疗器械
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

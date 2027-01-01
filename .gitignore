@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Node / WebXR
+webxr/node_modules/
+webxr/dist/
+*.log
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

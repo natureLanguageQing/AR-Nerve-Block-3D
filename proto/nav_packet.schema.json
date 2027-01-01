@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NavFramePacket",
+  "description": "High-frequency navigation, safety SDF, and topological OOD packet streamed from Edge to WebXR clients",
+  "type": "object",
+  "required": ["ts_ms", "scenario", "hard_veto_enabled", "probe", "needle", "ood_state", "metrics"],
+  "properties": {
+    "ts_ms": { "type": "number" },
+    "scenario": { "type": "string", "enum": ["normal", "vessel_piercing", "ectopic_nerve"] },
+    "hard_veto_enabled": { "type": "boolean" },
+    "probe": {
+      "type": "object",
+      "required": ["z_mm", "tilt_deg", "speed_mm_s", "motion_gated"],
+      "properties": {
+        "z_mm": { "type": "number" },
+        "tilt_deg": { "type": "number" },
+        "speed_mm_s": { "type": "number" },
+        "motion_gated": { "type": "boolean" }
+      }
+    },
+    "needle": {
+      "type": "object",
+      "required": ["entry_mm", "tip_mm", "dir_vec", "insertion_mm", "d_curr_mm", "d_pred_mm", "nearest_vessel_mm", "target_dist_mm", "safety_level"],
+      "properties": {
+        "entry_mm": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "tip_mm": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "dir_vec": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "insertion_mm": { "type": "number" },
+        "d_curr_mm": { "type": "number" },
+        "d_pred_mm": { "type": "number" },
+        "nearest_vessel_mm": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "target_dist_mm": { "type": "number" },
+        "safety_level": { "type": "string", "enum": ["SAFE", "WARN", "DANGER"] }
+      }
+    },
+    "ood_state": {
+      "type": "object",
+      "required": ["mode", "triggers", "message", "ai_entropy", "mahalanobis_sq", "conflict_voxels"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["NORMAL", "CAUTION_REVIEW", "OOD_LOCKOUT"] },
+        "triggers": { "type": "array", "items": { "type": "string" } },
+        "conflict_center_mm": { "type": ["array", "null"], "items": { "type": "number" } },
+        "message": { "type": "string" },
+        "ai_entropy": { "type": "number" },
+        "mahalanobis_sq": { "type": "number" },
+        "conflict_voxels": { "type": "integer" }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "reconstructed_slices": { "type": "integer" },
+        "vetoed_voxels": { "type": "integer" },
+        "edge_latency_ms": { "type": "number" },
+        "tre_budget_mm": { "type": "number" }
+      }
+    }
+  }
+}

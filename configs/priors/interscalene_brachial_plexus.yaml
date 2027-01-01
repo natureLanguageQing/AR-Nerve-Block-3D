@@ -1,0 +1,42 @@
+# Anatomical Prior Graph (APG) - Interscalene Brachial Plexus
+# 肌间沟臂丛神经阻滞标准解剖先验配置（坐标单位: mm，世界系 W: X左右, Y深度向下为负, Z头尾轴）
+region: interscalene_brachial_plexus
+display_name: 肌间沟臂丛神经阻滞 (Interscalene Brachial Plexus)
+roi_bounds_mm:
+  x: [-35.0, 35.0]
+  y: [-40.0, 0.0]
+  z: [-35.0, 35.0]
+
+nodes:
+  nerve_roots:
+    label_id: 1
+    expected_components: [1, 3]
+    min_volume_mm3: 30.0
+    nominal_centroid_mm: [0.0, -16.0, 0.0]
+  carotid_artery:
+    label_id: 2
+    expected_components: [1, 1]
+    nominal_centroid_mm: [-15.0, -19.0, 0.0]
+  jugular_vein:
+    label_id: 3
+    expected_components: [1, 1]
+    nominal_centroid_mm: [-22.0, -14.0, 0.0]
+
+constraints:
+  no_intersection:
+    - [nerve_roots, VESSEL_NO_GO]
+  relative_position:
+    # 常规解剖下神经根质心相对颈总动脉质心的位移向量 (mm)
+    nerve_to_artery_mean_mm: [15.0, 3.0, 0.0]
+    nerve_to_artery_std_mm: [3.2, 2.5, 6.0]
+    # 3D 卡方分布 p=0.01 阈值 (Mahalanobis^2 > 11.34 触发异位预警)
+    mahalanobis_sq_threshold: 11.34
+
+safety_thresholds:
+  doppler_veto_prob: 0.75
+  doppler_min_hits: 3
+  conflict_volume_mm3: 1.5
+  entropy_caution_threshold: 0.42
+  needle_warn_mm: 3.0
+  needle_danger_mm: 1.5
+  needle_lookahead_mm: 8.0
