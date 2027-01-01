@@ -1,0 +1,42 @@
+# Anatomical Prior Graph (APG) - Supraclavicular Brachial Plexus Block
+# 锁骨上臂丛神经阻滞标准解剖先验配置（含肺胸膜 PLEURA_NO_GO 防气胸红线）
+region: supraclavicular_brachial_plexus
+display_name: 锁骨上臂丛阻滞 (Supraclavicular - 防气胸)
+roi_bounds_mm:
+  x: [-35.0, 35.0]
+  y: [-40.0, 0.0]
+  z: [-35.0, 35.0]
+
+nodes:
+  brachial_plexus_cluster:
+    label_id: 1
+    expected_components: [1, 3]
+    min_volume_mm3: 40.0
+    nominal_centroid_mm: [4.0, -15.5, 0.0]
+  subclavian_artery:
+    label_id: 2
+    expected_components: [1, 1]
+    nominal_centroid_mm: [-7.5, -17.5, 0.0]
+  lung_pleura:
+    label_id: 5
+    expected_components: [1, 1]
+    nominal_depth_y_mm: -23.5
+
+constraints:
+  no_intersection:
+    - [brachial_plexus_cluster, VESSEL_NO_GO]
+    - [brachial_plexus_cluster, PLEURA_NO_GO]
+  relative_position:
+    # 锁骨上臂丛位于锁骨下动脉外上方（corner pocket）
+    nerve_to_artery_mean_mm: [11.5, 2.0, 0.0]
+    nerve_to_artery_std_mm: [3.5, 2.8, 6.0]
+    mahalanobis_sq_threshold: 11.34
+
+safety_thresholds:
+  doppler_veto_prob: 0.75
+  doppler_min_hits: 3
+  conflict_volume_mm3: 1.5
+  entropy_caution_threshold: 0.42
+  needle_warn_mm: 3.0
+  needle_danger_mm: 1.5
+  needle_lookahead_mm: 8.0

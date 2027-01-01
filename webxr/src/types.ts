@@ -1,10 +1,15 @@
-export type ScenarioId = "normal" | "vessel_piercing" | "ectopic_nerve" | "femoral_vessel_piercing";
+export type ScenarioId =
+  | "normal"
+  | "vessel_piercing"
+  | "ectopic_nerve"
+  | "femoral_vessel_piercing"
+  | "supraclavicular_pleura";
 export type SafetyLevel = "SAFE" | "WARN" | "DANGER";
 export type OodMode = "NORMAL" | "CAUTION_REVIEW" | "OOD_LOCKOUT";
 
 export interface TubePrimitive {
   id: string;
-  kind: "nerve" | "artery" | "vein" | "aberrant_artery" | "muscle";
+  kind: "nerve" | "artery" | "vein" | "aberrant_artery" | "pleura" | "muscle";
   label: string;
   radius_mm: number;
   pulsatile: boolean;

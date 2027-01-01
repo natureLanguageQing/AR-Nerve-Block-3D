@@ -201,6 +201,9 @@ function rebuildAnatomy(geom: SceneGeometry): void {
     else if (prim.kind === "vein") {
       color = 0x2563eb;
       opacity = 0.78;
+    } else if (prim.kind === "pleura") {
+      color = 0xa855f7;
+      opacity = 0.52;
     }
 
     const mat = new THREE.MeshStandardMaterial({

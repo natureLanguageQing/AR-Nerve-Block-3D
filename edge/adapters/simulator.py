@@ -107,12 +107,56 @@ class PhantomSimulator:
         self._speckle = rng.normal(0.0, 1.0, size=(64, 96)).astype(np.float32)
 
     def set_scenario(self, scenario: str) -> None:
-        valid_scenarios = ("normal", "vessel_piercing", "ectopic_nerve", "femoral_vessel_piercing")
+        valid_scenarios = (
+            "normal",
+            "vessel_piercing",
+            "ectopic_nerve",
+            "femoral_vessel_piercing",
+            "supraclavicular_pleura",
+        )
         if scenario not in valid_scenarios:
             raise ValueError(f"Unknown scenario: {scenario}")
         self.scenario = scenario
         self._slice_geom_cache_key = None
         self._slice_geom_cache = None
+
+        if scenario == "supraclavicular_pleura":
+            subclavian = TubePrimitive(
+                id="carotid_artery",
+                kind="artery",
+                label="锁骨下动脉 (Subclavian Artery)",
+                points=_make_straight_tube(-7.5, -17.5, wave_x=0.3),
+                radius_mm=4.4,
+                pulsatile=True,
+                ai_visible=True,
+            )
+            plexus_sup = TubePrimitive(
+                id="plexus_superior",
+                kind="nerve",
+                label="臂丛上干 (Superior Trunk)",
+                points=_make_straight_tube(4.5, -13.0, wave_x=0.3),
+                radius_mm=2.5,
+                ai_visible=True,
+            )
+            plexus_inf = TubePrimitive(
+                id="plexus_inferior",
+                kind="nerve",
+                label="臂丛下干 Corner Pocket (Inferior Trunk)",
+                points=_make_straight_tube(2.0, -18.0, wave_x=0.3),
+                radius_mm=2.4,
+                ai_visible=True,
+            )
+            pleura_dome = TubePrimitive(
+                id="lung_pleura",
+                kind="pleura",
+                label="肺胸膜禁区 (Lung Pleura - 防气胸)",
+                points=_make_straight_tube(3.0, -25.5, wave_x=0.0),
+                radius_mm=3.2,
+                pulsatile=False,
+                ai_visible=True,
+            )
+            self.primitives = [subclavian, plexus_sup, plexus_inf, pleura_dome]
+            return
 
         if scenario == "femoral_vessel_piercing":
             fem_artery = TubePrimitive(
@@ -230,7 +274,12 @@ class PhantomSimulator:
             self.primitives = [carotid, jugular, c5, c6, c7]
 
     def get_scene_geometry(self) -> dict[str, Any]:
-        target_mm = [10.0, -14.5, 0.0] if self.scenario == "femoral_vessel_piercing" else [0.0, -16.0, 0.0]
+        if self.scenario == "femoral_vessel_piercing":
+            target_mm = [10.0, -14.5, 0.0]
+        elif self.scenario == "supraclavicular_pleura":
+            target_mm = [2.0, -18.0, 0.0]
+        else:
+            target_mm = [0.0, -16.0, 0.0]
         return {
             "scenario": self.scenario,
             "roi_mm": {"x": [-35.0, 35.0], "y": [-40.0, 0.0], "z": [-35.0, 35.0]},
@@ -297,6 +346,10 @@ class PhantomSimulator:
                         ai_nerve_prob,
                         np.clip(1.0 - (d / (prim.radius_mm * 1.15)) ** 2, 0.0, 1.0),
                     )
+                elif prim.kind == "pleura":
+                    # Bright hyperechoic pleural line with acoustic shadow underneath
+                    bmode = np.where(rim, np.minimum(bmode + 110.0, 255.0), bmode)
+                    bmode = np.where(inside, 25.0 + 8.0 * self._speckle, bmode)
                 elif prim.kind in ("artery", "vein", "aberrant_artery"):
                     bmode = np.where(inside, 16.0 + 6.0 * self._speckle, bmode)
                     bmode = np.where(rim, np.minimum(bmode + 26.0, 225.0), bmode)

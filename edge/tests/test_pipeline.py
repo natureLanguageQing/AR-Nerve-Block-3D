@@ -160,6 +160,14 @@ class TestCalibrationAndSafety(unittest.TestCase):
         self.assertEqual(pkt["ood_state"]["mode"], "OOD_LOCKOUT")
         self.assertIn("TOPO_VESSEL_PIERCING", pkt["ood_state"]["triggers"])
 
+        # Supraclavicular block -> approaching lung pleura triggers pneumothorax DANGER warning
+        eng.set_scenario("supraclavicular_pleura")
+        eng.set_hard_veto(True)
+        eng.set_needle(insertion_mm=30.0, angle_deg=46.0)
+        pkt, _ = eng.step()
+        self.assertEqual(eng.prior["region"], "supraclavicular_brachial_plexus")
+        self.assertEqual(pkt["needle"]["safety_level"], "DANGER")
+
 
 if __name__ == "__main__":
     unittest.main()

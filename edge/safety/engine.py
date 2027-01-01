@@ -70,9 +70,13 @@ class NerveBlockSafetyEngine:
 
     def set_scenario(self, scenario: str) -> dict[str, Any]:
         if scenario == "femoral_vessel_piercing":
-            fem_prior = self.priors_dir / "femoral_nerve.yaml"
-            if fem_prior.exists():
-                self._load_prior(fem_prior)
+            p = self.priors_dir / "femoral_nerve.yaml"
+            if p.exists():
+                self._load_prior(p)
+        elif scenario == "supraclavicular_pleura":
+            p = self.priors_dir / "supraclavicular_brachial_plexus.yaml"
+            if p.exists():
+                self._load_prior(p)
         else:
             self._load_prior(self._default_prior_path)
         self.simulator.set_scenario(scenario)
@@ -204,11 +208,11 @@ class NerveBlockSafetyEngine:
 
         tip = self.needle_entry_mm + dir_vec * self.needle_insertion_mm
 
-        # Active NO-GO vessels:
+        # Active NO-GO danger structures (vessels + lung pleura):
         # When Hard Veto is OFF (pure statistical AI), AI-invisible OOD vessels are missed!
         active_vessels = [
             p for p in self.simulator.primitives
-            if p.kind in ("artery", "vein", "aberrant_artery")
+            if p.kind in ("artery", "vein", "aberrant_artery", "pleura")
             and (self.hard_veto_enabled or p.ai_visible)
         ]
 
@@ -296,7 +300,7 @@ class NerveBlockSafetyEngine:
                 conflict_center = ectopic_center
 
         # 4. Epistemic uncertainty proxy (elevated in OOD scenarios)
-        if self.simulator.scenario == "normal":
+        if self.simulator.scenario in ("normal", "supraclavicular_pleura"):
             ai_entropy = 0.14
         elif self.simulator.scenario == "ectopic_nerve":
             ai_entropy = 0.56
