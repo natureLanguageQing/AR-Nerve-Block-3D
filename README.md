@@ -20,6 +20,20 @@
 
 ---
 
+## 技术任务拆解、开源数据集与 SOTA 路线
+
+我们将系统拆解为 5 个可独立迭代与共建的算法/工程子任务，完整开源数据集、SOTA 模型选型及后续架构优化路线见 **[docs/TASKS_DATASETS_SOTA.md](docs/TASKS_DATASETS_SOTA.md)**：
+
+| 子任务 | 核心开源数据集 | 代表 SOTA 模型 / 方法 | 后续架构优化重点 |
+| :--- | :--- | :--- | :--- |
+| **T1. 超声解剖实时分割** | Kaggle Nerve US、US-43d、RadImageNet | nnU-Net v2、MedSAM2、MemSAM、U-Mamba | 教师-学生蒸馏 + 时序记忆去散斑闪烁（`< 10 ms`） |
+| **T2. 徒手 2D-to-3D 重建** | MICCAI TUS-REC 2024、SlicerIGT-PLUS、Ultra-NeRF | DCL-Net、MoNet、FiMA/RecON、3DGS-US | 追踪器+散斑弱传感混合容错 + GPU 增量 SDF |
+| **T3. 多普勒约束与拓扑 OOD** | MICCAI MOOD、OpenOOD + 自建变异体模集 | Deep Ensembles、EDL、clDice、Persistent Homology | 训练期 clDice 拓扑约束 + 3D 搏动频谱去伪影 |
+| **T4. 穿刺针 3D 轨迹追踪** | US-Needle、PLUS/OpenIGTLink 体模集 | YOLOv11-Pose、Needle-UNet、Radon + EKF | 外部 6DoF 与图像 EKF 融合 + 细针弯曲补偿 |
+| **T5. AR 6DoF 多视角同步** | TUM RGB-D、EuRoC（SLAM 基准）+ WebXR | AprilTag PnP + VIO 闭环、Cutaway 遮罩 | WebRTC 二进制流 + 多副 AR 眼镜低频抗漂移重对齐 |
+
+---
+
 ## 仓库目录结构
 
 ```text
