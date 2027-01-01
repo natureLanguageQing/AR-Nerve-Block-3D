@@ -23,8 +23,9 @@ from adapters.simulator import PhantomSimulator, dist_point_to_polyline
 
 class NerveBlockSafetyEngine:
     def __init__(self, prior_path: Path) -> None:
-        with prior_path.open("r", encoding="utf-8") as f:
-            self.prior = yaml.safe_load(f)
+        self.priors_dir = prior_path.parent
+        self._default_prior_path = prior_path
+        self._load_prior(prior_path)
 
         self.simulator = PhantomSimulator(scenario="normal")
         self.hard_veto_enabled: bool = True
@@ -63,7 +64,17 @@ class NerveBlockSafetyEngine:
         self._topo_pierce_pt: list[float] | None = None
         self.reconstructed_slices = 0
 
+    def _load_prior(self, path: Path) -> None:
+        with path.open("r", encoding="utf-8") as f:
+            self.prior = yaml.safe_load(f)
+
     def set_scenario(self, scenario: str) -> dict[str, Any]:
+        if scenario == "femoral_vessel_piercing":
+            fem_prior = self.priors_dir / "femoral_nerve.yaml"
+            if fem_prior.exists():
+                self._load_prior(fem_prior)
+        else:
+            self._load_prior(self._default_prior_path)
         self.simulator.set_scenario(scenario)
         self.reset_reconstruction()
         # Precompute topological centerline intrusion for current reconstructed primitives

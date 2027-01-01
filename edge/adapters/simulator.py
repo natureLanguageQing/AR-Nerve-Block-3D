@@ -49,6 +49,15 @@ def _make_piercing_artery(n: int = 31) -> np.ndarray:
     return np.stack([xs, ys, zs], axis=-1)
 
 
+def _make_femoral_piercing_branch(n: int = 31) -> np.ndarray:
+    """Aberrant lateral circumflex femoral arterial branch piercing through the femoral nerve (10, -14.5, 0)."""
+    t = np.linspace(-1.0, 1.0, n)
+    xs = 10.0 + 14.0 * t
+    ys = -14.5 - 1.8 * np.sin(t * math.pi * 0.5)
+    zs = 18.0 * t
+    return np.stack([xs, ys, zs], axis=-1)
+
+
 def dist_point_to_polyline(p: np.ndarray, pts: np.ndarray) -> tuple[float, np.ndarray]:
     """Exact minimum Euclidean distance from point p (3,) to polyline segments pts (N, 3)."""
     a = pts[:-1]
@@ -98,11 +107,51 @@ class PhantomSimulator:
         self._speckle = rng.normal(0.0, 1.0, size=(64, 96)).astype(np.float32)
 
     def set_scenario(self, scenario: str) -> None:
-        if scenario not in ("normal", "vessel_piercing", "ectopic_nerve"):
+        valid_scenarios = ("normal", "vessel_piercing", "ectopic_nerve", "femoral_vessel_piercing")
+        if scenario not in valid_scenarios:
             raise ValueError(f"Unknown scenario: {scenario}")
         self.scenario = scenario
         self._slice_geom_cache_key = None
         self._slice_geom_cache = None
+
+        if scenario == "femoral_vessel_piercing":
+            fem_artery = TubePrimitive(
+                id="carotid_artery",  # Reference main artery node for APG relative vector
+                kind="artery",
+                label="股动脉 (Femoral Artery)",
+                points=_make_straight_tube(-6.0, -15.5, wave_x=0.3),
+                radius_mm=4.2,
+                pulsatile=True,
+                ai_visible=True,
+            )
+            fem_vein = TubePrimitive(
+                id="jugular_vein",
+                kind="vein",
+                label="股静脉 (Femoral Vein)",
+                points=_make_straight_tube(-17.5, -16.5, wave_x=-0.3),
+                radius_mm=4.8,
+                pulsatile=False,
+                ai_visible=True,
+            )
+            fem_nerve = TubePrimitive(
+                id="femoral_nerve",
+                kind="nerve",
+                label="股神经干 (Femoral Nerve)",
+                points=_make_straight_tube(10.0, -14.5, wave_x=0.4),
+                radius_mm=3.1,
+                ai_visible=True,
+            )
+            aberrant = TubePrimitive(
+                id="aberrant_piercing_artery",
+                kind="aberrant_artery",
+                label="旋股外侧动脉变异穿支 (Aberrant LCFA Branch)",
+                points=_make_femoral_piercing_branch(),
+                radius_mm=1.5,
+                pulsatile=True,
+                ai_visible=False,
+            )
+            self.primitives = [fem_artery, fem_vein, fem_nerve, aberrant]
+            return
 
         carotid = TubePrimitive(
             id="carotid_artery",
@@ -181,10 +230,11 @@ class PhantomSimulator:
             self.primitives = [carotid, jugular, c5, c6, c7]
 
     def get_scene_geometry(self) -> dict[str, Any]:
+        target_mm = [10.0, -14.5, 0.0] if self.scenario == "femoral_vessel_piercing" else [0.0, -16.0, 0.0]
         return {
             "scenario": self.scenario,
             "roi_mm": {"x": [-35.0, 35.0], "y": [-40.0, 0.0], "z": [-35.0, 35.0]},
-            "target_mm": [0.0, -16.0, 0.0],
+            "target_mm": target_mm,
             "primitives": [
                 {
                     "id": p.id,

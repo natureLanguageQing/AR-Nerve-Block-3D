@@ -151,6 +151,15 @@ class TestCalibrationAndSafety(unittest.TestCase):
         self.assertEqual(pkt["ood_state"]["mode"], "CAUTION_REVIEW")
         self.assertIn("TOPO_ECTOPIC_NERVE", pkt["ood_state"]["triggers"])
 
+        # Femoral nerve NAVEL aberrant LCFA branch -> loads femoral prior & triggers OOD_LOCKOUT
+        eng.set_scenario("femoral_vessel_piercing")
+        eng.set_hard_veto(True)
+        eng.set_needle(insertion_mm=15.0, angle_deg=48.0)
+        pkt, _ = eng.step()
+        self.assertEqual(eng.prior["region"], "femoral_nerve_block")
+        self.assertEqual(pkt["ood_state"]["mode"], "OOD_LOCKOUT")
+        self.assertIn("TOPO_VESSEL_PIERCING", pkt["ood_state"]["triggers"])
+
 
 if __name__ == "__main__":
     unittest.main()
