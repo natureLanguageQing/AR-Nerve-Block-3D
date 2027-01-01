@@ -60,6 +60,11 @@
           <div class="slider-head"><span>切面倾角 Tilt</span><strong id="val-probe-tilt">0.0°</strong></div>
           <input type="range" id="rng-probe-tilt" min="-18" max="18" step="0.5" value="0" />
         </div>
+        <label class="toggle-row" style="margin-top:6px;">
+          <input type="checkbox" id="chk-voxels" checked />
+          <span class="toggle-label">显示 2D-to-3D 重建体素点云</span>
+        </label>
+        <button id="btn-reset-scan" class="btn-secondary full-width" style="margin-top:6px;">🔄 清空并重新扫查 3D 重建</button>
       </section>
 
       <section>

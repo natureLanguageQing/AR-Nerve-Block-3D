@@ -118,6 +118,48 @@ const conflictBeacon = new THREE.Mesh(
 conflictBeacon.visible = false;
 worldRoot.add(conflictBeacon);
 
+// Real-time 2D-to-3D Reconstructed Doppler & Conflict Voxel Point Cloud
+const voxelGeo = new THREE.BufferGeometry();
+const voxelMat = new THREE.PointsMaterial({
+  size: 1.85,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.9,
+});
+const voxelPoints = new THREE.Points(voxelGeo, voxelMat);
+worldRoot.add(voxelPoints);
+
+function updateReconstructedVoxels(payload: {
+  vessel_mm: [number, number, number][];
+  conflict_mm: [number, number, number][];
+}): void {
+  const total = payload.vessel_mm.length + payload.conflict_mm.length;
+  const positions = new Float32Array(total * 3);
+  const colors = new Float32Array(total * 3);
+  let ptr = 0;
+  for (const [x, y, z] of payload.vessel_mm) {
+    positions[ptr * 3] = x;
+    positions[ptr * 3 + 1] = y;
+    positions[ptr * 3 + 2] = z;
+    colors[ptr * 3] = 1.0;
+    colors[ptr * 3 + 1] = 0.25;
+    colors[ptr * 3 + 2] = 0.32;
+    ptr++;
+  }
+  for (const [x, y, z] of payload.conflict_mm) {
+    positions[ptr * 3] = x;
+    positions[ptr * 3 + 1] = y;
+    positions[ptr * 3 + 2] = z;
+    colors[ptr * 3] = 1.0;
+    colors[ptr * 3 + 1] = 0.1;
+    colors[ptr * 3 + 2] = 0.78;
+    ptr++;
+  }
+  voxelGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  voxelGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  voxelGeo.computeBoundingSphere();
+}
+
 // Target C6 Bullseye Ring
 const targetRing = new THREE.Mesh(
   new THREE.RingGeometry(3.2, 4.0, 32),
@@ -395,6 +437,8 @@ function connectWS(): void {
     } else if (msg.type === "frame") {
       updateHUDAnd3D(msg.packet as NavFramePacket);
       updateSliceVisuals(msg.slice as SlicePayload);
+    } else if (msg.type === "voxels") {
+      updateReconstructedVoxels(msg.payload);
     }
   };
   ws.onclose = () => {
@@ -427,6 +471,15 @@ chkHardVeto.addEventListener("change", () => {
 
 document.getElementById("btn-flash")!.addEventListener("click", () => {
   sendCmd({ cmd: "trigger_flash" });
+});
+
+const chkVoxels = document.getElementById("chk-voxels") as HTMLInputElement;
+chkVoxels.addEventListener("change", () => {
+  voxelPoints.visible = chkVoxels.checked;
+});
+
+document.getElementById("btn-reset-scan")!.addEventListener("click", () => {
+  sendCmd({ cmd: "reset_scan" });
 });
 
 const rngProbeZ = document.getElementById("rng-probe-z") as HTMLInputElement;

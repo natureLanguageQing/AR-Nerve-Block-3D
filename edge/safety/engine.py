@@ -196,6 +196,30 @@ class NerveBlockSafetyEngine:
         self.reconstructed_slices += 1
         return sl
 
+    def get_reconstructed_voxels(self, max_points: int = 900) -> dict[str, Any]:
+        """
+        Low-frequency geometry channel (2-5 Hz): exports reconstructed 3D Doppler-confirmed
+        vessel voxels and Hard-Veto conflict voxels in world mm for WebXR 3D overlay.
+        """
+        vessel_idx = np.argwhere(self.confirmed_vessel_mask & (~self.conflict_mask))
+        conflict_idx = np.argwhere(self.conflict_mask)
+
+        if len(vessel_idx) > max_points:
+            step = max(1, len(vessel_idx) // max_points)
+            vessel_idx = vessel_idx[::step][:max_points]
+
+        v_mm = (
+            np.round(self.roi_min + (vessel_idx + 0.5) * self.voxel_mm, 1).tolist()
+            if len(vessel_idx) > 0
+            else []
+        )
+        c_mm = (
+            np.round(self.roi_min + (conflict_idx + 0.5) * self.voxel_mm, 1).tolist()
+            if len(conflict_idx) > 0
+            else []
+        )
+        return {"vessel_mm": v_mm, "conflict_mm": c_mm}
+
     def _compute_needle_state(self) -> dict[str, Any]:
         ang = math.radians(self.needle_angle_deg)
         yaw = math.radians(self.needle_yaw_deg)

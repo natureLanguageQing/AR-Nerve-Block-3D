@@ -120,6 +120,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
                 engine.reset_reconstruction()
 
     async def writer() -> None:
+        tick = 0
         while True:
             packet, sl = engine.step()
             slice_img = _encode_slice_rgba(sl, engine.hard_veto_enabled)
@@ -130,6 +131,14 @@ async def ws_endpoint(websocket: WebSocket) -> None:
                     "slice": slice_img,
                 }
             )
+            if tick % 8 == 0:  # ~2.5 Hz low-frequency incremental 3D voxel channel
+                await websocket.send_json(
+                    {
+                        "type": "voxels",
+                        "payload": engine.get_reconstructed_voxels(),
+                    }
+                )
+            tick += 1
             await asyncio.sleep(0.05)  # 20 Hz smooth stream
 
     read_task = asyncio.create_task(reader())
