@@ -3,9 +3,13 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { ARButton } from "three/examples/jsm/webxr/ARButton.js";
 import { SafetyAudio } from "./audio";
+import { StandaloneBrowserEngine } from "./standaloneEngine";
 import type { NavFramePacket, SceneGeometry, ScenarioId, SlicePayload } from "./types";
 
-const WS_URL = `ws://${window.location.hostname || "localhost"}:8765/ws`;
+const params = new URLSearchParams(window.location.search);
+const isLocalHost =
+  window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+const WS_URL = params.get("ws") || (isLocalHost ? `ws://${window.location.hostname}:8765/ws` : "");
 
 // --- Three.js Scene Setup ---
 const viewport = document.getElementById("viewport")!;
@@ -455,17 +459,82 @@ function updateHUDAnd3D(pkt: NavFramePacket): void {
   audio.tick(pkt.needle.safety_level, pkt.ood_state.mode);
 }
 
-// --- WebSocket Connection ---
+// --- Transport: Auto-select Edge WebSocket (local/custom) or Pure-Browser Standalone Engine (GitHub Pages) ---
 let ws: WebSocket | null = null;
+let useStandalone = !WS_URL;
+const standalone = new StandaloneBrowserEngine();
+let standaloneTimer: number | null = null;
+let standaloneTick = 0;
+
+function startStandaloneLoop(): void {
+  if (standaloneTimer !== null) return;
+  useStandalone = true;
+  connDot.classList.add("online");
+  rebuildAnatomy(standalone.getSceneGeometry());
+  updateReconstructedVoxels(standalone.getVoxels());
+  standaloneTimer = window.setInterval(() => {
+    const { packet, slice } = standalone.step();
+    updateHUDAnd3D(packet);
+    updateSliceVisuals(slice);
+    if (standaloneTick % 8 === 0) {
+      updateReconstructedVoxels(standalone.getVoxels());
+    }
+    standaloneTick++;
+  }, 55);
+}
+
 function sendCmd(payload: Record<string, unknown>): void {
-  if (ws && ws.readyState === WebSocket.OPEN) {
+  if (!useStandalone && ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(payload));
+    return;
+  }
+  const cmd = payload.cmd as string;
+  if (cmd === "set_scenario") {
+    rebuildAnatomy(standalone.setScenario(payload.scenario as ScenarioId));
+    updateReconstructedVoxels(standalone.getVoxels());
+  } else if (cmd === "set_source") {
+    const src = payload.source as "real_mha_nwire" | "real_mha_fcal";
+    oodMessage.textContent = "正在加载云端 PlusLibData 真实 6DoF 超声序列...";
+    void standalone.setRealMhaSource(src).then(({ scene, voxels }) => {
+      rebuildAnatomy(scene);
+      updateReconstructedVoxels(voxels);
+    });
+  } else if (cmd === "set_hard_veto") {
+    standalone.setHardVeto(Boolean(payload.enabled));
+  } else if (cmd === "set_probe") {
+    standalone.setProbe(Number(payload.z_mm), Number(payload.tilt_deg));
+  } else if (cmd === "set_needle") {
+    standalone.setNeedle(
+      payload.insertion_mm as number | undefined,
+      payload.angle_deg as number | undefined,
+      payload.yaw_deg as number | undefined
+    );
+  } else if (cmd === "trigger_flash") {
+    standalone.triggerFlash();
+  } else if (cmd === "reset_scan") {
+    standalone.resetScan();
+    updateReconstructedVoxels(standalone.getVoxels());
   }
 }
 
-function connectWS(): void {
+function initTransport(): void {
+  if (!WS_URL) {
+    startStandaloneLoop();
+    return;
+  }
+  let opened = false;
+  const fallbackTimer = window.setTimeout(() => {
+    if (!opened) {
+      ws?.close();
+      startStandaloneLoop();
+    }
+  }, 800);
+
   ws = new WebSocket(WS_URL);
   ws.onopen = () => {
+    opened = true;
+    window.clearTimeout(fallbackTimer);
+    useStandalone = false;
     connDot.classList.add("online");
   };
   ws.onmessage = (ev) => {
@@ -479,13 +548,20 @@ function connectWS(): void {
       updateReconstructedVoxels(msg.payload);
     }
   };
+  ws.onerror = () => {
+    if (!opened) startStandaloneLoop();
+  };
   ws.onclose = () => {
-    connDot.classList.remove("online");
-    oodMessage.textContent = "边缘服务连接断开，2 秒后自动重连...";
-    setTimeout(connectWS, 2000);
+    if (!opened) {
+      startStandaloneLoop();
+    } else {
+      connDot.classList.remove("online");
+      oodMessage.textContent = "边缘服务连接断开，已自动切换为纯浏览器引擎模式。";
+      startStandaloneLoop();
+    }
   };
 }
-connectWS();
+initTransport();
 
 // --- Interactive Controls ---
 document.querySelectorAll<HTMLButtonElement>(".seg-btn[data-scenario]").forEach((btn) => {

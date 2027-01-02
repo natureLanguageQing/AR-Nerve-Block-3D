@@ -2,6 +2,8 @@
 
 **AR 眼镜下 3D 视角神经阻滞导航与拓扑异常防呆系统（开源原型）**
 
+🚀 **在线直接体验（免安装、免本地运行，纯浏览器引擎）**：👉 **[https://natureLanguageQing.github.io/AR-Nerve-Block-3D/](https://natureLanguageQing.github.io/AR-Nerve-Block-3D/)**
+
 > [!CAUTION]
 > **临床安全与合规声明（Research & Simulation Only）**
 > 本项目目前仅用于 **科研验证、医学教育与体模（Phantom）仿真测试**，非获批临床医疗器械，**严禁直接用于人体临床穿刺决策**。
