@@ -127,6 +127,11 @@ AR-Nerve-Block-3D/
 │   ├── calibration/          # 三大标定解算器（N-wire 空间标定 / Pivot 针尖 / 互相关时间同步）
 │   ├── safety/               # 多普勒 Hard Veto + 拓扑 OOD 状态机 + 3D SDF 防误扎引擎
 │   └── tests/                # 标定精度与 OOD 安全引擎自动化测试
+├── ml/                       # PyTorch 轻量 Attention U-Net + soft-clDice 训练与 ONNX 导出链路
+│   ├── data/                 # Kaggle BP 超声神经数据集加载与 Subject-ID 防泄漏划分
+│   ├── losses/               # Shit et al. (CVPR 2021) soft-clDice 拓扑损失函数
+│   ├── models/               # 轻量 Attention U-Net 与像素级预测熵 H 计算
+│   └── tests/                # 零数据依赖 synthetic smoke test (前向/clDice/ONNX校验)
 ├── webxr/                    # TypeScript + Three.js + WebXR 3D 导航前端
 ├── hardware/                 # 开源 3D 打印图纸 (.scad) 与百元级体模 BOM/装配指南 (BOM_AND_ASSEMBLY.md)
 └── docs/                     # 架构设计、体模标定手册、任务与 SOTA 路线、开源发布包
@@ -148,6 +153,7 @@ make demo
 
 ```bash
 make test
+make ml-test
 make build
 ```
 

@@ -5,6 +5,12 @@ __pycache__/
 .venv/
 venv/
 
+# ML artifacts
+ml/runs/
+*.pt
+*.pth
+*.onnx
+
 # Node / WebXR
 webxr/node_modules/
 webxr/dist/
