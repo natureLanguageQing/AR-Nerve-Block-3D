@@ -554,6 +554,8 @@ function sendCmd(payload: Record<string, unknown>): void {
     standalone.setHardVeto(Boolean(payload.enabled));
   } else if (cmd === "set_ekf_comp") {
     standalone.setEkfComp(Boolean(payload.enabled));
+  } else if (cmd === "set_unc_map") {
+    standalone.setUncertaintyHeatmap(Boolean(payload.enabled));
   } else if (cmd === "set_probe") {
     standalone.setProbe(Number(payload.z_mm), Number(payload.tilt_deg));
   } else if (cmd === "set_needle") {
@@ -744,6 +746,11 @@ rngNeedleYaw.addEventListener("input", emitNeedle);
 const chkEkfComp = document.getElementById("chk-ekf-comp") as HTMLInputElement;
 chkEkfComp.addEventListener("change", () => {
   sendCmd({ cmd: "set_ekf_comp", enabled: chkEkfComp.checked });
+});
+
+const chkUncMap = document.getElementById("chk-unc-map") as HTMLInputElement;
+chkUncMap.addEventListener("change", () => {
+  sendCmd({ cmd: "set_unc_map", enabled: chkUncMap.checked });
 });
 
 // Dual-Surgeon 6DoF Split-Screen Sync Toggle

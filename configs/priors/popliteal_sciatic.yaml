@@ -1,0 +1,40 @@
+# Anatomical Prior Graph (APG) - Popliteal Sciatic Nerve Block
+# 腘窝坐骨神经分叉处阻滞标准解剖先验配置（胫神经 + 腓总神经分叉，位于腘动静脉浅表外侧）
+region: popliteal_sciatic_block
+display_name: 腘窝坐骨神经阻滞 (Popliteal Sciatic Bifurcation)
+roi_bounds_mm:
+  x: [-35.0, 35.0]
+  y: [-40.0, 0.0]
+  z: [-35.0, 35.0]
+
+nodes:
+  sciatic_bifurcation:
+    label_id: 1
+    expected_components: [1, 2]
+    min_volume_mm3: 50.0
+    nominal_centroid_mm: [2.5, -14.5, 0.0]
+  popliteal_artery:
+    label_id: 2
+    expected_components: [1, 1]
+    nominal_centroid_mm: [-4.0, -24.5, 0.0]
+  popliteal_vein:
+    label_id: 3
+    expected_components: [1, 1]
+    nominal_centroid_mm: [-2.0, -20.0, 0.0]
+
+constraints:
+  no_intersection:
+    - [sciatic_bifurcation, VESSEL_NO_GO]
+  relative_position:
+    nerve_to_artery_mean_mm: [6.5, 10.0, 0.0]
+    nerve_to_artery_std_mm: [3.2, 3.0, 6.0]
+    mahalanobis_sq_threshold: 11.34
+
+safety_thresholds:
+  doppler_veto_prob: 0.75
+  doppler_min_hits: 3
+  conflict_volume_mm3: 1.5
+  entropy_caution_threshold: 0.42
+  needle_warn_mm: 3.0
+  needle_danger_mm: 1.5
+  needle_lookahead_mm: 8.0

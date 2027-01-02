@@ -101,6 +101,7 @@ export class StandaloneBrowserEngine {
   private needleAng = 36;
   private needleYaw = 0;
   private ekfCompEnabled = true;
+  private uncertaintyHeatmap = false;
 
   private flashUntil = 0;
   private scannedZs = new Set<number>([-8, -4, 0, 4, 8]);
@@ -139,6 +140,31 @@ export class StandaloneBrowserEngine {
         { id: "plexus_sup", kind: "nerve", label: "臂丛上干", radius_mm: 2.5, pulsatile: false, ai_visible: true, points: makeStraightTube(4.5, -13, 0.3) },
         { id: "plexus_inf", kind: "nerve", label: "臂丛下干", radius_mm: 2.4, pulsatile: false, ai_visible: true, points: makeStraightTube(2, -18, 0.3) },
         { id: "lung_pleura", kind: "pleura", label: "肺胸膜禁区", radius_mm: 3.2, pulsatile: false, ai_visible: true, points: makeStraightTube(3, -25.5, 0) },
+      ];
+    } else if (scen === "adductor_canal") {
+      this.targetMm = [5.5, -15.0, 0];
+      this.primitives = [
+        { id: "carotid_artery", kind: "artery", label: "股浅动脉 (SFA)", radius_mm: 3.9, pulsatile: true, ai_visible: true, points: makeStraightTube(-2.0, -19.5, 0.25) },
+        { id: "jugular_vein", kind: "vein", label: "股浅静脉 (SFV)", radius_mm: 4.4, pulsatile: false, ai_visible: true, points: makeStraightTube(-4.5, -26.0, -0.25) },
+        { id: "saphenous_nerve", kind: "nerve", label: "隐神经 (Saphenous Nerve)", radius_mm: 1.9, pulsatile: false, ai_visible: true, points: makeStraightTube(5.5, -15.0, 0.3) },
+        { id: "aberrant_piercing_artery", kind: "aberrant_artery", label: "膝降动脉变异支 (Aberrant DGA)", radius_mm: 1.3, pulsatile: true, ai_visible: false, points: makePiercingArtery(5.5, -15.0, 11, 16) },
+      ];
+    } else if (scen === "popliteal_sciatic") {
+      this.targetMm = [2.5, -14.5, 0];
+      // Bifurcating tibial + common peroneal nerve branches along Z
+      const tibialPts: Vec3[] = [];
+      const peronealPts: Vec3[] = [];
+      for (let i = 0; i < 25; i++) {
+        const z = -30 + (60 * i) / 24;
+        const split = Math.max(0, (z + 4) / 34) * 5.2;
+        tibialPts.push([Number((2.5 - split * 0.7).toFixed(2)), -15.0, Number(z.toFixed(2))]);
+        peronealPts.push([Number((2.5 + split * 1.1).toFixed(2)), Number((-14.0 + split * 0.3).toFixed(2)), Number(z.toFixed(2))]);
+      }
+      this.primitives = [
+        { id: "carotid_artery", kind: "artery", label: "腘动脉 (Popliteal Artery)", radius_mm: 4.1, pulsatile: true, ai_visible: true, points: makeStraightTube(-4.0, -24.5, 0.2) },
+        { id: "jugular_vein", kind: "vein", label: "腘静脉 (Popliteal Vein)", radius_mm: 4.6, pulsatile: false, ai_visible: true, points: makeStraightTube(-2.0, -20.0, -0.2) },
+        { id: "tibial_nerve", kind: "nerve", label: "胫神经 (Tibial Nerve)", radius_mm: 2.6, pulsatile: false, ai_visible: true, points: tibialPts },
+        { id: "peroneal_nerve", kind: "nerve", label: "腓总神经 (Common Peroneal)", radius_mm: 2.2, pulsatile: false, ai_visible: true, points: peronealPts },
       ];
     } else {
       this.targetMm = [0, -16, 0];
@@ -201,6 +227,10 @@ export class StandaloneBrowserEngine {
 
   setEkfComp(enabled: boolean): void {
     this.ekfCompEnabled = enabled;
+  }
+
+  setUncertaintyHeatmap(enabled: boolean): void {
+    this.uncertaintyHeatmap = enabled;
   }
 
   setProbe(z: number, tilt: number): void {
@@ -448,14 +478,25 @@ export class StandaloneBrowserEngine {
 
   private evaluateOod(): NavFramePacket["ood_state"] {
     const triggers: string[] = [];
-    const isPiercing = this.scenario === "vessel_piercing" || this.scenario === "femoral_vessel_piercing";
+    const isPiercing =
+      this.scenario === "vessel_piercing" ||
+      this.scenario === "femoral_vessel_piercing" ||
+      this.scenario === "adductor_canal";
     const isEctopic = this.scenario === "ectopic_nerve";
 
     let conflictCenter: Vec3 | null = null;
     const conflictVoxels = isPiercing ? 14 : 0;
-    const mahaSq = isEctopic ? 18.92 : this.scenario === "femoral_vessel_piercing" ? 0.0 : 4.47;
+    const mahaSq = isEctopic
+      ? 18.92
+      : this.scenario === "femoral_vessel_piercing" || this.scenario === "adductor_canal"
+        ? 0.0
+        : this.scenario === "popliteal_sciatic"
+          ? 2.15
+          : 4.47;
     const aiEntropy =
-      this.scenario === "normal" || this.scenario === "supraclavicular_pleura"
+      this.scenario === "normal" ||
+      this.scenario === "supraclavicular_pleura" ||
+      this.scenario === "popliteal_sciatic"
         ? 0.14
         : isEctopic
           ? 0.56
@@ -466,7 +507,12 @@ export class StandaloneBrowserEngine {
     if (this.hardVeto) {
       if (isPiercing) {
         triggers.push("CONFLICT_VESSEL_IN_NERVE", "TOPO_VESSEL_PIERCING", "AI_LOW_CONFIDENCE");
-        conflictCenter = this.scenario === "femoral_vessel_piercing" ? [10, -14.5, 0] : [0, -16, 0];
+        conflictCenter =
+          this.scenario === "femoral_vessel_piercing"
+            ? [10, -14.5, 0]
+            : this.scenario === "adductor_canal"
+              ? [5.5, -15.0, 0]
+              : [0, -16, 0];
       } else if (isEctopic) {
         triggers.push("TOPO_ECTOPIC_NERVE", "AI_LOW_CONFIDENCE");
         conflictCenter = [-7.5, -7.8, 0];
@@ -547,9 +593,33 @@ export class StandaloneBrowserEngine {
           let cx = item.cx;
           let cy = item.cy;
           if (p.kind === "aberrant_artery") {
-            const t = Math.max(-1, Math.min(1, z / (this.scenario === "femoral_vessel_piercing" ? 18 : 20)));
-            cx = (this.scenario === "femoral_vessel_piercing" ? 10 : 0) + (this.scenario === "femoral_vessel_piercing" ? 14 : 13) * t;
-            cy = (this.scenario === "femoral_vessel_piercing" ? -14.5 : -16) - 2.2 * Math.sin(t * Math.PI * 0.5);
+            const spanZ =
+              this.scenario === "femoral_vessel_piercing"
+                ? 18
+                : this.scenario === "adductor_canal"
+                  ? 16
+                  : 20;
+            const spanX =
+              this.scenario === "femoral_vessel_piercing"
+                ? 14
+                : this.scenario === "adductor_canal"
+                  ? 11
+                  : 13;
+            const baseX =
+              this.scenario === "femoral_vessel_piercing"
+                ? 10
+                : this.scenario === "adductor_canal"
+                  ? 5.5
+                  : 0;
+            const baseY =
+              this.scenario === "femoral_vessel_piercing"
+                ? -14.5
+                : this.scenario === "adductor_canal"
+                  ? -15.0
+                  : -16;
+            const t = Math.max(-1, Math.min(1, z / spanZ));
+            cx = baseX + spanX * t;
+            cy = baseY - 2.2 * Math.sin(t * Math.PI * 0.5);
           }
           const d = Math.hypot(x - cx, y - cy);
           const r = p.radius_mm;
@@ -628,6 +698,16 @@ export class StandaloneBrowserEngine {
           R = 255;
           G = 25;
           B = 185;
+        } else if (this.uncertaintyHeatmap) {
+          // Evidential epistemic uncertainty proxy: peaks at nerve boundary & OOD conflict zone
+          const boundaryUnc = 4.0 * nerveP * (1.0 - nerveP); // [0..1], max at p=0.5
+          const oodBoost = flow > 0.35 && nerveP > 0.2 ? 0.85 : 0.0;
+          const u = Math.min(1.0, boundaryUnc * 0.78 + oodBoost);
+          if (u > 0.22) {
+            R = Math.min(255, Math.round(R * (1 - u * 0.6) + 255 * u * 0.85));
+            G = Math.min(255, Math.round(G * (1 - u * 0.6) + 140 * (1 - u) * 0.8));
+            B = Math.max(0, Math.round(B * (1 - u * 0.75)));
+          }
         }
 
         rgba[idx * 4] = R;

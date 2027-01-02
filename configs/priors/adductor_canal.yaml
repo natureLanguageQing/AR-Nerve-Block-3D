@@ -1,34 +1,33 @@
-# Anatomical Prior Graph (APG) - Adductor Canal (Saphenous Nerve)
-# 收肌管阻滞（重点防范股浅动脉与伴行静脉误扎）
-region: adductor_canal
-display_name: 收肌管阻滞 (Adductor Canal / Saphenous Nerve)
+# Anatomical Prior Graph (APG) - Adductor Canal Block (Saphenous Nerve)
+# 收肌管隐神经阻滞标准解剖先验配置（缝匠肌下、股动脉前外侧隐神经，避免误扎股动静脉）
+region: adductor_canal_saphenous
+display_name: 收肌管阻滞 (Adductor Canal - 隐神经)
 roi_bounds_mm:
   x: [-35.0, 35.0]
-  y: [-45.0, 0.0]
+  y: [-40.0, 0.0]
   z: [-35.0, 35.0]
 
 nodes:
   saphenous_nerve:
     label_id: 1
-    expected_components: [1, 2]
-    min_volume_mm3: 18.0
-    nominal_centroid_mm: [6.0, -24.0, 0.0]
-  femoral_artery_distal:
+    expected_components: [1, 1]
+    min_volume_mm3: 25.0
+    nominal_centroid_mm: [5.5, -15.0, 0.0]
+  superficial_femoral_artery:
     label_id: 2
     expected_components: [1, 1]
-    nominal_centroid_mm: [0.0, -26.0, 0.0]
-  femoral_vein_distal:
+    nominal_centroid_mm: [-2.0, -19.5, 0.0]
+  superficial_femoral_vein:
     label_id: 3
     expected_components: [1, 1]
-    nominal_centroid_mm: [-4.5, -29.0, 0.0]
+    nominal_centroid_mm: [-4.5, -26.0, 0.0]
 
 constraints:
   no_intersection:
     - [saphenous_nerve, VESSEL_NO_GO]
   relative_position:
-    # 隐神经通常紧贴股浅动脉前外侧
-    nerve_to_artery_mean_mm: [6.0, 2.0, 0.0]
-    nerve_to_artery_std_mm: [2.8, 2.4, 6.0]
+    nerve_to_artery_mean_mm: [7.5, 4.5, 0.0]
+    nerve_to_artery_std_mm: [2.8, 2.2, 5.0]
     mahalanobis_sq_threshold: 11.34
 
 safety_thresholds:

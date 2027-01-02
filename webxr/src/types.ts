@@ -3,7 +3,9 @@ export type ScenarioId =
   | "vessel_piercing"
   | "ectopic_nerve"
   | "femoral_vessel_piercing"
-  | "supraclavicular_pleura";
+  | "supraclavicular_pleura"
+  | "adductor_canal"
+  | "popliteal_sciatic";
 export type SafetyLevel = "SAFE" | "WARN" | "DANGER";
 export type OodMode = "NORMAL" | "CAUTION_REVIEW" | "OOD_LOCKOUT";
 

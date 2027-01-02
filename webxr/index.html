@@ -42,6 +42,8 @@
           <button class="seg-btn" data-scenario="ectopic_nerve">肌间沟 · 神经异位漂浮</button>
           <button class="seg-btn" data-scenario="femoral_vessel_piercing">股神经 NAVEL · 旋股动脉穿支</button>
           <button class="seg-btn" data-scenario="supraclavicular_pleura">锁骨上臂丛 · 胸膜防气胸</button>
+          <button class="seg-btn" data-scenario="adductor_canal">收肌管隐神经 · 膝降动脉变异</button>
+          <button class="seg-btn" data-scenario="popliteal_sciatic">腘窝坐骨神经 · 胫/腓分叉</button>
         </div>
       </section>
 
@@ -66,6 +68,10 @@
         <label class="toggle-row">
           <input type="checkbox" id="chk-hard-veto" checked />
           <span class="toggle-label">多普勒 Hard Veto + 拓扑 OOD 护航</span>
+        </label>
+        <label class="toggle-row" style="margin-top:6px;">
+          <input type="checkbox" id="chk-unc-map" />
+          <span class="toggle-label">🔥 认知不确定性热力图 (EDL 边界熵)</span>
         </label>
         <p class="hint" id="veto-hint">开启：物理血流强制覆写 VESSEL_NO_GO，主动拦截 OOD 变异。</p>
         <button id="btn-flash" class="btn-secondary full-width">⚡ 注入探头晃动闪烁伪影（测试运动门控）</button>
