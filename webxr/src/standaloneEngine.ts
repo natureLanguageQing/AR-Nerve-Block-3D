@@ -100,6 +100,7 @@ export class StandaloneBrowserEngine {
   private needleIns = 12;
   private needleAng = 36;
   private needleYaw = 0;
+  private ekfCompEnabled = true;
 
   private flashUntil = 0;
   private scannedZs = new Set<number>([-8, -4, 0, 4, 8]);
@@ -196,6 +197,10 @@ export class StandaloneBrowserEngine {
 
   setHardVeto(enabled: boolean): void {
     this.hardVeto = enabled;
+  }
+
+  setEkfComp(enabled: boolean): void {
+    this.ekfCompEnabled = enabled;
   }
 
   setProbe(z: number, tilt: number): void {
@@ -320,7 +325,7 @@ export class StandaloneBrowserEngine {
 
     const needle = this.computeNeedle();
     const ood = this.evaluateOod();
-    const slice = this.renderSlice(t0 / 1000, flash);
+    const slice = this.renderSlice(t0 / 1000, flash, needle);
 
     return {
       packet: {
@@ -354,11 +359,37 @@ export class StandaloneBrowserEngine {
     const dz = Math.cos(ang) * Math.sin(yaw);
     const norm = Math.hypot(dx, dy, dz) || 1;
     const dir: Vec3 = [dx / norm, dy / norm, dz / norm];
-    const tip: Vec3 = [
+    const rigidTip: Vec3 = [
       this.needleEntry[0] + dir[0] * this.needleIns,
       this.needleEntry[1] + dir[1] * this.needleIns,
       this.needleEntry[2] + dir[2] * this.needleIns,
     ];
+
+    // Fascial needle deflection model for 21G/22G block needle beyond 10mm depth
+    const bendDepth = Math.max(0, this.needleIns - 10.0);
+    const bendMag = Math.min(2.2, 0.0042 * bendDepth * bendDepth);
+    // Deflection occurs mainly perpendicular to needle bevel (+Y / slight +Z)
+    const bendVec: Vec3 = [0, bendMag * 0.85, bendMag * 0.52];
+    const trueTip: Vec3 = [
+      rigidTip[0] + bendVec[0],
+      rigidTip[1] + bendVec[1],
+      rigidTip[2] + bendVec[2],
+    ];
+    // When EKF deflection compensation is ON, tracked tip = true bent tip; when OFF, naive rigid tip has residual error
+    const tip: Vec3 = this.ekfCompEnabled ? trueTip : rigidTip;
+
+    // Ultrasound specular echo SNR drops steeply above 45 deg or when tip drifts out-of-plane
+    const tiltTan = Math.tan((this.probeTilt * Math.PI) / 180);
+    const sliceZAtTip = this.probeZ + (-trueTip[1] - 16) * tiltTan;
+    const outOfPlaneMm = Math.abs(trueTip[2] - sliceZAtTip);
+    const angleFactor = this.needleAng <= 42 ? 1.0 : Math.max(0.18, 1.0 - (this.needleAng - 42) * 0.048);
+    const planeFactor = Math.exp(-(outOfPlaneMm * outOfPlaneMm) / 9.0);
+    const echoSnr = Math.max(0.08, Math.min(0.98, 0.96 * angleFactor * planeFactor));
+    const trackingMode = echoSnr < 0.42 ? "6DoF_FALLBACK" : "IMAGE+6DoF";
+    const uncertaintyRadius =
+      trackingMode === "6DoF_FALLBACK"
+        ? Number((1.1 + (0.45 - echoSnr) * 5.2 + (this.ekfCompEnabled ? 0.0 : bendMag)).toFixed(2))
+        : Number((0.45 + (this.ekfCompEnabled ? 0.0 : bendMag * 0.8)).toFixed(2));
 
     const hazards = this.primitives.filter(
       (p) =>
@@ -400,6 +431,7 @@ export class StandaloneBrowserEngine {
     return {
       entry_mm: this.needleEntry,
       tip_mm: [Number(tip[0].toFixed(2)), Number(tip[1].toFixed(2)), Number(tip[2].toFixed(2))],
+      rigid_tip_mm: [Number(rigidTip[0].toFixed(2)), Number(rigidTip[1].toFixed(2)), Number(rigidTip[2].toFixed(2))],
       dir_vec: [Number(dir[0].toFixed(4)), Number(dir[1].toFixed(4)), Number(dir[2].toFixed(4))],
       insertion_mm: Number(this.needleIns.toFixed(2)),
       d_curr_mm: Number(curr.d.toFixed(2)),
@@ -407,6 +439,10 @@ export class StandaloneBrowserEngine {
       nearest_vessel_mm: [Number(curr.nearest[0].toFixed(2)), Number(curr.nearest[1].toFixed(2)), Number(curr.nearest[2].toFixed(2))],
       target_dist_mm: Number(targetDist.toFixed(2)),
       safety_level: safety,
+      echo_snr: Number(echoSnr.toFixed(2)),
+      deflection_mm: Number(bendMag.toFixed(2)),
+      uncertainty_radius_mm: uncertaintyRadius,
+      tracking_mode: trackingMode,
     };
   }
 
@@ -460,12 +496,20 @@ export class StandaloneBrowserEngine {
     };
   }
 
-  private renderSlice(tSec: number, flash: boolean): SlicePayload {
+  private renderSlice(tSec: number, flash: boolean, needle: NavFramePacket["needle"]): SlicePayload {
     const W = 96;
     const H = 64;
     const rgba = new Uint8Array(W * H * 4);
     const tiltTan = Math.tan((this.probeTilt * Math.PI) / 180);
     const pulse = 0.72 + 0.28 * Math.sin(tSec * Math.PI * 2 * 1.15);
+
+    const nA = needle.entry_mm;
+    const nB = needle.tip_mm;
+    const abx = nB[0] - nA[0];
+    const aby = nB[1] - nA[1];
+    const abz = nB[2] - nA[2];
+    const ab2 = abx * abx + aby * aby + abz * abz + 1e-8;
+    const echoGain = needle.echo_snr ?? 0.9;
 
     // Precompute primitive 2D cross-section centers at current Z
     const primInfo = this.primitives.map((p) => {
@@ -533,10 +577,36 @@ export class StandaloneBrowserEngine {
           ddir = 1;
         }
 
+        // Real-time 2D B-mode hyperechoic needle reflection (in-plane shaft + bright bevel tip + comet-tail)
+        let needleHighlight = false;
+        if (needle.insertion_mm > 0.5) {
+          const tn = Math.max(0, Math.min(1, ((x - nA[0]) * abx + (y - nA[1]) * aby + (z - nA[2]) * abz) / ab2));
+          const qx = nA[0] + tn * abx;
+          const qy = nA[1] + tn * aby;
+          const qz = nA[2] + tn * abz;
+          const dNeedle = Math.hypot(x - qx, y - qy, z - qz);
+          if (dNeedle < 1.05) {
+            const tipBoost = tn > 0.88 ? 1.35 : 1.0;
+            const echoVal = (170 + 85 * echoGain) * tipBoost * (1 - dNeedle / 1.15);
+            b = Math.min(255, Math.max(b, echoVal));
+            if (dNeedle < 0.72 && echoGain > 0.3) needleHighlight = true;
+          } else if (Math.abs(x - nB[0]) < 1.1 && Math.abs(z - nB[2]) < 1.4 && y < nB[1] && y > nB[1] - 4.5) {
+            // Subtle acoustic reverberation comet-tail beneath bevel tip
+            const decay = 1 - (nB[1] - y) / 4.5;
+            b = Math.min(245, b + 55 * echoGain * decay);
+          }
+        }
+
         const bClamped = Math.max(0, Math.min(255, b)) | 0;
         let R = bClamped;
         let G = bClamped;
         let B = bClamped;
+
+        if (needleHighlight) {
+          R = 220;
+          G = 255;
+          B = 255;
+        }
 
         if (flow > 0.35) {
           if (ddir >= 0) {

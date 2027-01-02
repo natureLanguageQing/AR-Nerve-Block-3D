@@ -35,6 +35,12 @@ scene.background = new THREE.Color(0x070c14);
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 500);
 camera.position.set(42, 26, 48);
 
+// Secondary synchronized 6DoF camera for Dual-Surgeon Split-Screen (Assistant opposite-bed view)
+const assistantCamera = new THREE.PerspectiveCamera(48, (window.innerWidth * 0.5) / window.innerHeight, 0.5, 500);
+assistantCamera.position.set(-46, 24, -44);
+assistantCamera.lookAt(-4, -15, 0);
+let splitScreenSync = false;
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(-4, -15, 0);
@@ -220,6 +226,25 @@ const needleTipMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
 const needleTip = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 16), needleTipMat);
 worldRoot.add(needleTip);
 
+// EKF Uncompensated Rigid Ghost Tip (shows deflection residual when needle bends in fascia)
+const rigidGhostTip = new THREE.Mesh(
+  new THREE.SphereGeometry(0.75, 12, 12),
+  new THREE.MeshBasicMaterial({ color: 0x94a3b8, wireframe: true, transparent: true, opacity: 0.65 })
+);
+rigidGhostTip.visible = false;
+worldRoot.add(rigidGhostTip);
+
+// 3D Uncertainty Cone (expands when steep angle >45 deg or out-of-plane triggers 6DoF_FALLBACK)
+const uncertaintyConeMat = new THREE.MeshBasicMaterial({
+  color: 0x38bdf8,
+  transparent: true,
+  opacity: 0.22,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+});
+const uncertaintyCone = new THREE.Mesh(new THREE.ConeGeometry(1.0, 5.5, 24, 1, true), uncertaintyConeMat);
+worldRoot.add(uncertaintyCone);
+
 const lookaheadGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
 const lookaheadMat = new THREE.LineBasicMaterial({ color: 0x22c55e });
 const lookaheadLine = new THREE.Line(lookaheadGeo, lookaheadMat);
@@ -349,6 +374,8 @@ const valMaha = document.getElementById("val-maha")!;
 const valEntropy = document.getElementById("val-entropy")!;
 const valConflict = document.getElementById("val-conflict")!;
 const valLatency = document.getElementById("val-latency")!;
+const valEkfMode = document.getElementById("val-ekf-mode")!;
+const valEkfBend = document.getElementById("val-ekf-bend")!;
 
 const audio = new SafetyAudio();
 const btnAudio = document.getElementById("btn-audio")!;
@@ -392,6 +419,30 @@ function updateHUDAnd3D(pkt: NavFramePacket): void {
   const nearest = new THREE.Vector3(...pkt.needle.nearest_vessel_mm);
   dropGeo.setFromPoints([tip, nearest]);
   dropLine.computeLineDistances();
+
+  // EKF Deflection Ghost & Steep-Angle Uncertainty Cone
+  const bendMm = pkt.needle.deflection_mm ?? 0;
+  const uncR = pkt.needle.uncertainty_radius_mm ?? 0.5;
+  const snr = pkt.needle.echo_snr ?? 0.95;
+  const tMode = pkt.needle.tracking_mode ?? "IMAGE+6DoF";
+
+  if (pkt.needle.rigid_tip_mm && bendMm > 0.2) {
+    rigidGhostTip.visible = true;
+    rigidGhostTip.position.set(...pkt.needle.rigid_tip_mm);
+  } else {
+    rigidGhostTip.visible = false;
+  }
+
+  uncertaintyCone.visible = pkt.needle.insertion_mm > 1.0;
+  uncertaintyCone.position.copy(tip).addScaledVector(dir, 2.2);
+  uncertaintyCone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+  uncertaintyCone.scale.set(uncR, 1.0, uncR);
+  uncertaintyConeMat.color.setHex(tMode === "6DoF_FALLBACK" ? 0xf59e0b : 0x38bdf8);
+  uncertaintyConeMat.opacity = tMode === "6DoF_FALLBACK" ? 0.34 : 0.16;
+
+  valEkfMode.textContent = `${snr.toFixed(2)} · ${tMode}`;
+  valEkfMode.style.color = tMode === "6DoF_FALLBACK" ? "#fbbf24" : "#4ade80";
+  valEkfBend.textContent = `${bendMm.toFixed(2)} mm / ±${uncR.toFixed(2)} mm`;
 
   // 3. Aberrant vessel visibility: Pure AI misses it, Hard Veto exposes it!
   if (aberrantMesh) {
@@ -501,6 +552,8 @@ function sendCmd(payload: Record<string, unknown>): void {
     });
   } else if (cmd === "set_hard_veto") {
     standalone.setHardVeto(Boolean(payload.enabled));
+  } else if (cmd === "set_ekf_comp") {
+    standalone.setEkfComp(Boolean(payload.enabled));
   } else if (cmd === "set_probe") {
     standalone.setProbe(Number(payload.z_mm), Number(payload.tilt_deg));
   } else if (cmd === "set_needle") {
@@ -688,6 +741,26 @@ rngNeedleIns.addEventListener("input", emitNeedle);
 rngNeedleAng.addEventListener("input", emitNeedle);
 rngNeedleYaw.addEventListener("input", emitNeedle);
 
+const chkEkfComp = document.getElementById("chk-ekf-comp") as HTMLInputElement;
+chkEkfComp.addEventListener("change", () => {
+  sendCmd({ cmd: "set_ekf_comp", enabled: chkEkfComp.checked });
+});
+
+// Dual-Surgeon 6DoF Split-Screen Sync Toggle
+const btnSplitSync = document.getElementById("btn-split-sync")!;
+const splitOverlay = document.getElementById("split-overlay")!;
+btnSplitSync.addEventListener("click", () => {
+  splitScreenSync = !splitScreenSync;
+  btnSplitSync.classList.toggle("active", splitScreenSync);
+  splitOverlay.classList.toggle("hidden", !splitScreenSync);
+  if (!splitScreenSync) {
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  }
+});
+
 // Multi-perspective 6DoF camera presets
 const CAM_PRESETS: Record<string, { pos: [number, number, number]; target: [number, number, number] }> = {
   operator: { pos: [42, 26, 48], target: [-4, -15, 0] },
@@ -730,5 +803,31 @@ renderer.setAnimationLoop((timeMs) => {
   }
   targetRing.lookAt(camera.position);
   controls.update();
-  renderer.render(scene, camera);
+
+  if (splitScreenSync && !renderer.xr.isPresenting) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const halfW = Math.floor(w / 2);
+
+    renderer.setScissorTest(true);
+
+    // Left viewport: Operator 6DoF view
+    camera.aspect = halfW / h;
+    camera.updateProjectionMatrix();
+    renderer.setViewport(0, 0, halfW, h);
+    renderer.setScissor(0, 0, halfW, h);
+    renderer.render(scene, camera);
+
+    // Right viewport: Synchronized Opposite-Side Assistant 6DoF view
+    assistantCamera.aspect = (w - halfW) / h;
+    assistantCamera.updateProjectionMatrix();
+    assistantCamera.lookAt(controls.target);
+    renderer.setViewport(halfW, 0, w - halfW, h);
+    renderer.setScissor(halfW, 0, w - halfW, h);
+    renderer.render(scene, assistantCamera);
+
+    renderer.setScissorTest(false);
+  } else {
+    renderer.render(scene, camera);
+  }
 });

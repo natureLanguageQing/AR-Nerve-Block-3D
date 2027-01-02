@@ -368,3 +368,39 @@ html, body {
   font-size: 11px;
   color: #fbbf24;
 }
+
+.split-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.split-overlay.hidden {
+  display: none;
+}
+
+.split-divider {
+  position: absolute;
+  top: 68px;
+  bottom: 54px;
+  left: 50%;
+  width: 2px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0.85), rgba(56, 189, 248, 0.2));
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+}
+
+.split-tag {
+  position: absolute;
+  top: 78px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(11, 18, 30, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.split-left { left: 326px; }
+.split-right { right: 342px; }

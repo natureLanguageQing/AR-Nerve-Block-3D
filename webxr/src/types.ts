@@ -37,6 +37,7 @@ export interface NavFramePacket {
   needle: {
     entry_mm: [number, number, number];
     tip_mm: [number, number, number];
+    rigid_tip_mm?: [number, number, number];
     dir_vec: [number, number, number];
     insertion_mm: number;
     d_curr_mm: number;
@@ -44,6 +45,10 @@ export interface NavFramePacket {
     nearest_vessel_mm: [number, number, number];
     target_dist_mm: number;
     safety_level: SafetyLevel;
+    echo_snr?: number;
+    deflection_mm?: number;
+    uncertainty_radius_mm?: number;
+    tracking_mode?: "IMAGE+6DoF" | "6DoF_FALLBACK";
   };
   ood_state: {
     mode: OodMode;
