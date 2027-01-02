@@ -10,6 +10,16 @@
 
 ![AR-Nerve-Block-3D Live OOD Lockout & Millimeter Safety Demo](docs/assets/demo_ood_lockout.png)
 
+### 🎬 实机演示动图与核心画面说明（v0.2+ 预览）
+
+![AR-Nerve-Block-3D v0.2 Demo Preview](docs/assets/demo_v02_preview.gif)
+
+上述演示动图浓缩展示了系统在浏览器零后端引擎下的 4 个核心临床交互状态：
+1. **2D 超声实时针体强回声 + 拓扑 OOD 拦截**：右侧实时 B-mode + 彩色多普勒视窗呈现青白色高回声针体亮线与彗尾伪影；一旦遇及“血管穿行神经干”变异，品红冲突区立刻高亮并触发 `OOD_LOCKOUT` 与毫米级防误扎红灯（参考上方静态高清截图 [demo_ood_lockout.png](docs/assets/demo_ood_lockout.png)）。
+2. **EKF 细针弯曲补偿与陡峭进针置信锥**：当进针俯角 `> 45°` 引起声波衰减时，系统自动切入 `6DoF_FALLBACK` 并在 3D 针尖展开琥珀色置信度包络锥提示精度边界。
+3. **主刀 / 对侧助手双医生 6DoF 同屏同步**：一键开启双视口同步渲染，两位术者在床旁对侧站位共享同一 `WorldAnchor` 世界坐标系，无错位直视靶区与进针路径。
+4. **PlusLibData 真实 6DoF 超声回放与本地视频导入**：内置真实 6DoF 追踪超声序列（`.igs.mha` 导出帧）与 3D 重建体素点云，支持直接导入本地脱敏 PNG/MP4 实时剥离彩色多普勒（完整 1080p 讲解视频生成脚本见 [docs/video/build_v02_video.py](docs/video/build_v02_video.py)）。
+
 ## 项目简介
 
 `AR-Nerve-Block-3D` 面向超声引导区域神经阻滞（UGRA），直击两大临床痛点：
@@ -118,7 +128,7 @@ AR-Nerve-Block-3D/
 │   ├── safety/               # 多普勒 Hard Veto + 拓扑 OOD 状态机 + 3D SDF 防误扎引擎
 │   └── tests/                # 标定精度与 OOD 安全引擎自动化测试
 ├── webxr/                    # TypeScript + Three.js + WebXR 3D 导航前端
-├── hardware/                 # 开源 3D 打印图纸 (N-wire 标定水槽 / 三面 WorldAnchor 参考架)
+├── hardware/                 # 开源 3D 打印图纸 (.scad) 与百元级体模 BOM/装配指南 (BOM_AND_ASSEMBLY.md)
 └── docs/                     # 架构设计、体模标定手册、任务与 SOTA 路线、开源发布包
 ```
 
@@ -145,6 +155,29 @@ make build
 - 一键切换 5 种临床解剖与 OOD 压测场景（肌间沟常规/血管穿行/异位漂浮、股神经 NAVEL 旋股动脉穿支、锁骨上臂丛胸膜防气胸）；
 - 对比 **纯统计 AI 模式** vs **多普勒 Hard Veto + 拓扑 OOD 护航模式**；
 - 交互式扫查超声探头实时刷出 2D-to-3D 重建体素点云、推进穿刺针观察毫米级 SDF 防误扎预警，并切换多医生视角或点击 **Enter AR（WebXR）**。
+
+---
+
+## 🛠️ 百元级开源硬件与搏动体模复现入口
+
+想用真实临床线阵超声 + 开源 6DoF 追踪跑通全链路标定与“血管穿行神经干”物理测试？请按以下入口直接复现（全套耗材约 **¥95–¥130**）：
+
+- **物料清单、3D 打印参数与完整装配步骤**：👉 **[hardware/BOM_AND_ASSEMBLY.md](hardware/BOM_AND_ASSEMBLY.md)**
+- **三大标定原理与体模实操手册**：👉 **[docs/PHANTOM_AND_CALIBRATION_GUIDE.md](docs/PHANTOM_AND_CALIBRATION_GUIDE.md)** · **[docs/EP03_CALIBRATION_WALKTHROUGH.md](docs/EP03_CALIBRATION_WALKTHROUGH.md)**
+- **参数化 OpenSCAD 开源图纸（CERN-OHL-S v2）**：
+  - [`hardware/n_wire_calibration_tank.scad`](hardware/n_wire_calibration_tank.scad)（双层 6 线 N-Wire 空间标定水槽 + AprilTag 法兰）
+  - [`hardware/world_anchor_rig.scad`](hardware/world_anchor_rig.scad)（三面 120° 床旁 `WorldAnchor` 多视角 AprilTag 参考架）
+
+### 一键导出 `.stl` 3D 打印文件
+
+本仓库仅托管轻量 `.scad` 参数源码；安装 OpenSCAD 后（macOS: `brew install --cask openscad` / Ubuntu: `sudo apt-get install -y openscad`），在仓库根目录执行以下命令即可一键导出两套打印文件至 `hardware/stl/`：
+
+```bash
+mkdir -p hardware/stl && \
+OPENSCAD_BIN=$(command -v openscad || echo "/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD") && \
+"$OPENSCAD_BIN" -o hardware/stl/n_wire_calibration_tank.stl hardware/n_wire_calibration_tank.scad && \
+"$OPENSCAD_BIN" -o hardware/stl/world_anchor_rig.stl hardware/world_anchor_rig.scad
+```
 
 ## 开源共建（License）
 - 软件代码采用 **Apache-2.0** 协议，3D 打印硬件图纸采用 **CERN-OHL-S v2** 协议。
